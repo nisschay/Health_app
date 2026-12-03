@@ -15,7 +15,8 @@ import {
   type ReportJob,
 } from "@/lib/api";
 import { summariseTests, summariseStudy, doctorList } from "@/lib/results";
-import { formatDate } from "@/lib/format";
+import { displayStudyName, displayTestName, formatDate } from "@/lib/format";
+import { parseMedicalDate } from "@/lib/medicalDate";
 import AppShell from "./AppShell";
 import HomeScreen from "./HomeScreen";
 import UploadScreen from "./UploadScreen";
@@ -25,7 +26,7 @@ import StudyActions from "./StudyActions";
 import AssistantPanel from "./AssistantPanel";
 import AccountScreen from "./AccountScreen";
 import VerifyEmailPanel from "./VerifyEmailPanel";
-import { Skeleton, Disclaimer } from "./ui";
+import { LoadingCards, Disclaimer } from "./ui";
 import { toast } from "sonner";
 import { ChevronDown, ClipboardCopy, FileDown, FileSpreadsheet, Upload } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -135,7 +136,8 @@ export default function DashboardPage() {
   }, [auth.user, auth.emailVerified, reload]);
   const study = params.get("study"),
     saved = params.get("analysis"),
-    view = params.get("view");
+    view = params.get("view"),
+    report = params.get("report");
   const target = study ? `study-${study}` : saved ? `history-${saved}` : "";
   const base = study
     ? `?study=${encodeURIComponent(study)}`
@@ -201,7 +203,22 @@ export default function DashboardPage() {
     () => summariseTests(analysis?.records ?? []),
     [analysis],
   );
-  const tests = allTests;
+  const reportRecords = useMemo(
+    () =>
+      report && analysis
+        ? analysis.records.filter((r) => (r.Source_Filename || "Report") === report)
+        : null,
+    [analysis, report],
+  );
+  // One report: each of its tests as of that report's date, so "was X" still compares with the reading before it.
+  const tests = useMemo(() => {
+    if (!reportRecords || !analysis) return allTests;
+    const until = Math.max(...reportRecords.map((r) => parseMedicalDate(r.Test_Date)));
+    const names = new Set(reportRecords.map((r) => r.Test_Name || r.Original_Test_Name || "Unnamed test"));
+    return summariseTests(analysis.records.filter((r) => parseMedicalDate(r.Test_Date) <= until)).filter((t) =>
+      names.has(t.name),
+    );
+  }, [reportRecords, analysis, allTests]);
   const selectedTest = allTests.find((t) => t.name === params.get("test"));
   const personGroup = summary?.profiles.find((p) =>
     p.studies.some((s) => s.id === study),
@@ -210,7 +227,10 @@ export default function DashboardPage() {
   const person =
     personGroup?.full_name || analysis?.patient_info.name || "Your";
   const studyName =
-    studyInfo?.name || `Report of ${formatDate(analysis?.patient_info.date)}`;
+    (studyInfo?.name && displayStudyName(studyInfo.name)) || `Report of ${formatDate(analysis?.patient_info.date)}`;
+  const reportTitle = reportRecords
+    ? `Lab report · ${formatDate(reportRecords[0]?.Test_Date)}`
+    : null;
   const studyTitle = studyName;
   const stats = summariseStudy(tests);
   // Once the new page has rendered: restore the scroll position on Back, scroll to a #section, and move focus to the heading.
@@ -273,7 +293,7 @@ export default function DashboardPage() {
   if (auth.loading || !auth.user)
     return (
       <main className="mx-auto max-w-5xl p-8">
-        <Skeleton />
+        <LoadingCards />
       </main>
     );
   if (!auth.emailVerified)
@@ -303,7 +323,7 @@ export default function DashboardPage() {
       /
     </span>
   );
-  const pageLabel = selectedTest?.name || studyTitle;
+  const pageLabel = (selectedTest && displayTestName(selectedTest.name)) || reportTitle || studyTitle;
   const title =
     view === "upload" ? (
       <span className="font-medium">Add reports</span>
@@ -316,7 +336,7 @@ export default function DashboardPage() {
             {crumb(personHref, who)}
             {sep()}
           </li>
-          {selectedTest && (
+          {(selectedTest || reportTitle) && (
             <li className="flex min-w-0 items-center gap-1.5">
               {crumb(`/dashboard${base}`, studyTitle, "max-w-32 sm:max-w-none")}
               {sep()}
@@ -451,18 +471,33 @@ export default function DashboardPage() {
               </div>
             </div>
           ) : loadingResult || !analysis ? (
-            <Skeleton />
+            <LoadingCards />
           ) : (
             <div className="grid gap-6">
               {selectedTest
                 ? heading(
-                    selectedTest.name,
+                    displayTestName(selectedTest.name),
                     `${who} · ${selectedTest.category}${selectedTest.printedNames.length ? ` · On the report as ${selectedTest.printedNames.join(", ")}` : ""}`,
                   )
-                : heading(
+                : reportRecords
+                  ? heading(
+                      reportTitle!,
+                      `${who} · ${[reportRecords[0]?.Lab_Name, report].filter(Boolean).join(" · ")}`,
+                    )
+                  : heading(
                       studyTitle,
                       `${who} · ${reportCount} reports · ${stats.earliestReportDate && stats.earliestReportDate !== stats.latestReportDate ? `${formatDate(stats.earliestReportDate)} to ` : ""}${formatDate(stats.latestReportDate)}${studyInfo?.consistent_lab_name ? ` · ${studyInfo.consistent_lab_name}` : ""}`,
                     )}
+              {reportRecords && (
+                <Alert role="status">
+                  <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+                    Showing only the results from this report.
+                    <Button variant="outline" size="sm" asChild>
+                      <a href={`/dashboard${base}`}>Show all of {studyTitle}</a>
+                    </Button>
+                  </AlertDescription>
+                </Alert>
+              )}
               {selectedTest ? (
                 <div className="grid gap-6">
                   <TestScreen test={selectedTest} />
@@ -475,17 +510,14 @@ export default function DashboardPage() {
                   />
                 </div>
               ) : (
-                <>
-                  <ResultsScreen
-                    analysis={analysis}
-                    tests={tests}
-                    base={base}
-                    person={person}
-                    title={studyTitle}
-                    download={() => void download("pdf")}
-                  />
-                  <AssistantPanel key={target} person={person} target={target} run={run} />
-                </>
+                <ResultsScreen
+                  key={target + (report ?? "")}
+                  summaryLabel={reportRecords ? "Results in this report" : undefined}
+                  analysis={analysis}
+                  tests={tests}
+                  base={base}
+                  ask={<AssistantPanel key={target} person={person} target={target} run={run} />}
+                />
               )}
               <Disclaimer />
             </div>

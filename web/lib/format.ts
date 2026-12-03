@@ -76,3 +76,31 @@ export function formatMonthRange(
 }
 export const plural = (n: number, one: string, many = `${one}s`) =>
   `${n} ${n === 1 ? one : many}`;
+
+// Abbreviations as labs and doctors write them. Keys are lower case.
+const ABBREVIATIONS: Record<string, string> = {
+  egfr: "eGFR", hba1c: "HbA1c", hb: "Hb", tsh: "TSH", ft3: "FT3", ft4: "FT4", t3: "T3", t4: "T4",
+  ldl: "LDL", hdl: "HDL", vldl: "VLDL", rbc: "RBC", wbc: "WBC", esr: "ESR", crp: "CRP", hs: "hs",
+  mcv: "MCV", mch: "MCH", mchc: "MCHC", rdw: "RDW", pcv: "PCV", mpv: "MPV", psa: "PSA", bun: "BUN",
+  alt: "ALT", ast: "AST", sgpt: "SGPT", sgot: "SGOT", alp: "ALP", ggt: "GGT", ldh: "LDH", inr: "INR",
+  oh: "OH", pus: "Pus", ige: "IgE", igg: "IgG", igm: "IgM", ana: "ANA", cpk: "CPK", eag: "eAG",
+};
+// Whole names that read better rearranged than re-cased.
+const DISPLAY_NAMES: Record<string, string> = {
+  "sgpt/alt": "ALT (SGPT)",
+  "alt/sgpt": "ALT (SGPT)",
+  "sgot/ast": "AST (SGOT)",
+  "ast/sgot": "AST (SGOT)",
+  "vitamin d 25-oh": "Vitamin D (25-OH)",
+  "25-oh vitamin d": "Vitamin D (25-OH)",
+};
+
+/** A test name as people expect to read it: "Egfr" becomes "eGFR", "Sgpt/alt" becomes "ALT (SGPT)". Display only. */
+export function displayTestName(name: string): string {
+  const whole = DISPLAY_NAMES[name.trim().toLowerCase()];
+  if (whole) return whole;
+  return name.replace(/[A-Za-z0-9]+/g, (word) => ABBREVIATIONS[word.toLowerCase()] ?? word);
+}
+
+/** A study name as a title: "general report" reads as "General report". */
+export const displayStudyName = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);

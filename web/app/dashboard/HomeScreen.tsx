@@ -10,7 +10,7 @@ import {
 import { summariseTests, summariseStudy } from "@/lib/results";
 import { formatDate, formatMonthRange, plural } from "@/lib/format";
 import { buildUserInitials, relationshipLabel } from "./helpers";
-import { Disclaimer, Skeleton } from "./ui";
+import { Disclaimer, LoadingCards as Skeleton } from "./ui";
 import { ChevronRight, Plus, TriangleAlert, Check } from "lucide-react";
 export default function HomeScreen({
   name,
