@@ -28,7 +28,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -49,6 +48,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 type Load = { state: "loading" } | { state: "failed" } | { state: "loaded"; data: AnalysisResponse };
 type Profile = DashboardSummary["profiles"][number];
+
+function outsideRangeCount(rows: AnalysisResponse["records"]): number {
+  return rows.filter((row) => ["high", "low", "critical"].includes(normalizeStatus(row.Status))).length;
+}
 
 export default function HomeScreen({
   name,
@@ -103,7 +106,6 @@ export default function HomeScreen({
   );
   const ownerOf = (id: string) => summary?.profiles.find((p) => p.studies.some((s) => s.id === id));
   const first = name.split(" ")[0];
-  const hour = new Date().getHours();
   const empty = summary && !summary.total_reports && !history.length;
   const critical = Object.entries(loaded).flatMap(([id, a]) =>
     summariseTests(a.records)
@@ -130,17 +132,19 @@ export default function HomeScreen({
       })),
     )
     .sort((a, b) => parseMedicalDate(b.rows[0]?.Test_Date) - parseMedicalDate(a.rows[0]?.Test_Date));
+  const [latestReport, ...earlierReports] = recent.slice(0, 6);
+  const reportsLoading = studies.some((study) => !loads[study.id] || loads[study.id]?.state === "loading");
   const failed = studies.filter((s) => loads[s.id]?.state === "failed");
 
   return (
-    <div className="grid gap-8">
+    <div className="grid gap-7 md:gap-9">
       {critical.length > 0 && <CriticalAlert items={critical} />}
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 border-b pb-5 md:pb-6">
         <div>
-          <h1 tabIndex={-1} className="text-xl font-semibold tracking-tight outline-none md:text-2xl">
-            Good {hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening"}, {first}
+          <h1 tabIndex={-1} className="text-[1.75rem] leading-tight font-semibold tracking-[-0.04em] outline-none md:text-[2.625rem]">
+            Family reports
           </h1>
-          <p className="mt-1 text-sm text-muted-foreground md:text-base">
+          <p className="mt-1.5 text-sm text-muted-foreground">
             {summary
               ? `${plural(summary.profiles.length, "person", "people")} · ${plural(summary.total_reports, "report")}`
               : "Your family’s latest reports."}
@@ -204,37 +208,98 @@ export default function HomeScreen({
               </AlertDescription>
             </Alert>
           )}
-          <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
-            <section className="grid content-start gap-4">
-              <SectionHead title="People" count={summary.profiles.length}>
-                <Button variant="ghost" size="sm" asChild>
-                  <a href="?view=upload&newPerson=1">
-                    <UserPlus /> Add someone
-                  </a>
-                </Button>
-              </SectionHead>
+          <section className="grid gap-3" aria-labelledby="recent-reports">
+            <h2 id="recent-reports" className="text-xl font-semibold tracking-tight">Recent reports</h2>
+            {latestReport ? (
+              <div className="grid items-start gap-3 lg:grid-cols-[1.2fr_1fr] lg:gap-4">
+                <a
+                  href={`?study=${latestReport.id}&report=${encodeURIComponent(latestReport.file)}`}
+                  className="group grid gap-5 rounded-xl border border-hero-border bg-hero p-4 text-hero-foreground transition-colors hover:bg-hero-hover md:gap-6 md:p-5"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-md border border-white/20 text-hero-muted">
+                      <FileText className="size-[1.125rem]" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="truncate text-xl leading-tight font-semibold tracking-tight md:text-2xl">{latestReport.who}</div>
+                      <div className="mt-0.5 truncate text-sm text-hero-muted">
+                        {formatDate(latestReport.rows[0]?.Test_Date)} · {latestReport.rows[0]?.Lab_Name || latestReport.file}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/20 pt-3 text-sm">
+                    <span className="text-hero-muted">
+                      {plural(latestReport.rows.length, "result")} · {outsideRangeCount(latestReport.rows)} outside range
+                    </span>
+                    <span className="flex items-center gap-1 font-medium underline-offset-4 group-hover:underline">
+                      Open report <ChevronRight className="size-4" aria-hidden="true" />
+                    </span>
+                  </div>
+                </a>
+                {earlierReports.length > 0 && (
+                  <Card className="gap-0 py-0">
+                    <ul className="divide-y">
+                      {earlierReports.map(({ id, file, rows, who }) => (
+                        <li key={id + file}>
+                          <a
+                            href={`?study=${id}&report=${encodeURIComponent(file)}`}
+                            className="flex min-h-16 items-center gap-3 px-4 py-3 hover:bg-muted/50"
+                          >
+                            <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-medium">
+                                {who} · {formatDate(rows[0]?.Test_Date)}
+                              </span>
+                              <span className="block truncate text-xs text-muted-foreground">
+                                {outsideRangeCount(rows)} outside range · {rows[0]?.Lab_Name || file}
+                              </span>
+                            </span>
+                            <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </Card>
+                )}
+              </div>
+            ) : reportsLoading ? (
+              <Skeleton className="h-28 w-full" aria-label="Checking your reports" />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                {failed.length ? "Recent reports could not be loaded." : "Your reports will appear here."}
+              </p>
+            )}
+          </section>
+          <section className="grid content-start gap-4">
+            <SectionHead title="People" count={summary.profiles.length}>
+              <Button variant="ghost" size="sm" asChild>
+                <a href="?view=upload&newPerson=1">
+                  <UserPlus /> Add someone
+                </a>
+              </Button>
+            </SectionHead>
+            <div className="grid items-start gap-4 xl:grid-cols-2">
               {summary.profiles.map((p) => {
                 const own = p.studies.filter((s) => s.report_count > 0);
                 return (
-                  <Card key={p.profile_id} id={`person-${p.profile_id}`} className="scroll-mt-20">
-                    <CardHeader className="flex flex-col gap-3 sm:grid">
+                  <Card key={p.profile_id} id={`person-${p.profile_id}`} className="scroll-mt-20 gap-3">
+                    <CardHeader className="flex flex-wrap items-center justify-between gap-3">
                       <div className="flex min-w-0 items-center gap-3">
-                        <Initials name={p.full_name} className="size-10 text-sm" />
+                        <Initials name={p.full_name} className="size-10 rounded-md text-sm text-muted-foreground" />
                         <div className="min-w-0">
-                          <CardTitle className="flex flex-wrap items-center gap-2">
-                            {p.full_name}
-                            <Badge variant="secondary">{p.relationship === "self" ? "You" : relationshipLabel(p.relationship)}</Badge>
-                          </CardTitle>
+                          <CardTitle className="font-semibold">{p.full_name}</CardTitle>
                           <CardDescription>
-                            {plural(p.studies.reduce((n, s) => n + s.report_count, 0), "report")}
+                            {p.relationship === "self" ? "You" : relationshipLabel(p.relationship)}
+                            {" · "}{plural(p.studies.reduce((n, s) => n + s.report_count, 0), "report")}
                             {p.studies[0]?.consistent_lab_name && ` · ${p.studies[0].consistent_lab_name}`}
                           </CardDescription>
                         </div>
                       </div>
-                      <CardAction className="col-start-auto row-start-auto flex gap-1 self-start justify-self-start sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:justify-self-end">
-                        <Button variant="outline" size="sm" asChild>
+                      <CardAction className="flex gap-1">
+                        <Button variant="ghost" size="sm" asChild>
                           <a href={`?view=upload&profile=${p.profile_id}`}>
-                            <Plus /> Add reports
+                            <Plus aria-hidden="true" />
+                            <span className="sr-only sm:not-sr-only">Add reports</span>
                           </a>
                         </Button>
                         {p.relationship !== "self" && (
@@ -253,17 +318,17 @@ export default function HomeScreen({
                         )}
                       </CardAction>
                     </CardHeader>
-                    <CardContent className="grid gap-4">
+                    <CardContent>
                       {!own.length && <p className="text-sm text-muted-foreground">No reports yet.</p>}
                       {own.map((study) => {
                         const l = loads[study.id];
                         const tests = l?.state === "loaded" ? summariseTests(l.data.records) : null;
                         const attention = tests ? recentAttention(tests) : [];
                         return (
-                          <div key={study.id} className="grid gap-3 rounded-lg border p-4">
+                          <div key={study.id} className="grid gap-3 border-t py-3 last:pb-0">
                             <div className="flex items-center justify-between gap-3">
                               <div className="min-w-0">
-                                <div className="truncate font-medium">{displayStudyName(study.name)}</div>
+                                <div className="truncate font-semibold">{displayStudyName(study.name)}</div>
                                 <div className="text-xs text-muted-foreground">
                                   {plural(study.report_count, "report")} ·{" "}
                                   {study.range_start && study.range_end && study.range_start !== study.range_end
@@ -271,8 +336,8 @@ export default function HomeScreen({
                                     : formatDate(study.range_end || study.range_start)}
                                 </div>
                               </div>
-                              <Button variant="outline" size="sm" asChild>
-                                <a href={`?study=${study.id}`}>
+                              <Button variant="ghost" size="sm" asChild>
+                                <a href={`?study=${study.id}`} className="text-primary">
                                   View results <ChevronRight />
                                 </a>
                               </Button>
@@ -290,7 +355,7 @@ export default function HomeScreen({
                               <Skeleton className="h-8 w-full" aria-label="Checking these results" />
                             )}
                             {attention.length > 0 && (
-                              <div className="-mx-4 -mb-4 border-t">
+                              <div className="-mx-4 border-t">
                                 <p className="px-4 pt-3 text-xs font-medium text-muted-foreground">Most recent flags</p>
                                 <ul className="divide-y">
                                   {attention.slice(0, 3).map((t) => (
@@ -306,41 +371,8 @@ export default function HomeScreen({
                   </Card>
                 );
               })}
-            </section>
-            <aside className="grid content-start gap-4">
-              <SectionHead title="Recent reports" />
-              <Card className="gap-0 py-0">
-                {recent.length ? (
-                  <ul className="divide-y">
-                    {recent.slice(0, 6).map(({ id, file, rows, who }) => (
-                      <li key={id + file}>
-                        <a
-                          href={`?study=${id}&report=${encodeURIComponent(file)}`}
-                          className="flex items-center gap-3 px-4 py-3 hover:bg-muted/50"
-                        >
-                          <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-sm font-medium">
-                              {who} · {formatDate(rows[0]?.Test_Date)}
-                            </span>
-                            <span className="block truncate text-xs text-muted-foreground">
-                              {rows.filter((r) => ["high", "low", "critical"].includes(normalizeStatus(r.Status))).length} outside
-                              range · {rows[0]?.Lab_Name || file}
-                            </span>
-                          </span>
-                          <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="p-4 text-sm text-muted-foreground">
-                    {studies.some((s) => loads[s.id]?.state !== "loaded") ? "Checking your reports..." : "Your reports will appear here."}
-                  </p>
-                )}
-              </Card>
-            </aside>
-          </div>
+            </div>
+          </section>
           {history.length > 0 && (
             <section>
               <SectionHead title="Earlier one-off analyses" count={history.length} />
