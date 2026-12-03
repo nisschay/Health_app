@@ -98,10 +98,13 @@ export function summariseTests(records: MedicalRecord[]) {
     groups.set(name, [...(groups.get(name) ?? []), r]);
   });
   return Array.from(groups, ([name, rows]) => {
+    // One reading per day. When a report lists a test twice that day, keep the one
+    // outside range: keeping whichever came last hid an "8-10 High" behind a "Nil".
     const days = new Map<number, Reading>();
     rows.forEach((r) => {
       const reading = toReading(r);
-      days.set(reading.time, reading);
+      const kept = days.get(reading.time);
+      if (!kept || outside(reading) || !outside(kept)) days.set(reading.time, reading);
     });
     const readings = Array.from(days.values()).sort(
       (a, b) =>
