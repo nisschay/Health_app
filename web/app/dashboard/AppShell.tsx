@@ -166,7 +166,7 @@ export default function AppShell({
           {sidebar}
         </SheetContent>
       </Sheet>
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div data-slot="app-content" className="flex min-w-0 flex-1 flex-col transition-[margin] duration-200">
         <header className="sticky top-0 z-10 flex h-14 items-center gap-2 border-b bg-card/95 px-4 backdrop-blur md:px-8">
           <Button variant="ghost" size="icon" className="-ml-2 md:hidden" aria-label="Open menu" onClick={() => setDrawer(true)}>
             <Menu />
