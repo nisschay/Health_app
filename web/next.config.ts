@@ -35,6 +35,8 @@ if (process.env.NODE_ENV !== "production" && process.env.VERCEL !== "1") {
 }
 
 const nextConfig: NextConfig = {
+  // The dev-only badge sat on top of the account menu in the sidebar footer.
+  devIndicators: { position: "bottom-right" },
   // Keep dev and production artifacts isolated so running `next build`
   // does not invalidate chunks served by `next dev`.
   distDir: process.env.NODE_ENV === "development" ? ".next-dev" : ".next",

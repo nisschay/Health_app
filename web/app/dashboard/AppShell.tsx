@@ -1,0 +1,183 @@
+"use client";
+import { useEffect, useState } from "react";
+import { ChevronsUpDown, House, LogOut, Menu, Settings, ShieldCheck, Upload, UserPlus } from "lucide-react";
+import type { DashboardSummary } from "@/lib/api";
+import { cn } from "cn";
+import Brand from "../Brand";
+import { buildUserInitials, relationshipLabel } from "./helpers";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+
+export function Initials({ name, className }: { name: string; className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn("flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium", className)}
+    >
+      {buildUserInitials(name)}
+    </span>
+  );
+}
+
+function NavLink({ href, active, children }: { href: string; active?: boolean; children: React.ReactNode }) {
+  return (
+    <a
+      href={href}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "flex min-h-9 items-center gap-2 rounded-md px-2 text-sm text-foreground hover:bg-muted [&_svg]:size-4",
+        active && "bg-muted font-medium",
+      )}
+    >
+      {children}
+    </a>
+  );
+}
+
+/** Home, Add reports, and the people you look after, each opening their results. */
+function Nav({ summary, params }: { summary: DashboardSummary | null; params: URLSearchParams }) {
+  const study = params.get("study");
+  const view = params.get("view");
+  return (
+    <nav aria-label="Main" className="grid gap-1 p-2">
+      <NavLink href="/dashboard" active={!study && !view && !params.get("analysis")}>
+        <House /> Home
+      </NavLink>
+      <NavLink href="/dashboard?view=upload" active={view === "upload"}>
+        <Upload /> Add reports
+      </NavLink>
+      <p className="mt-4 px-2 text-xs font-medium text-muted-foreground">People</p>
+      {summary?.profiles.map((p) => {
+        const withReports = p.studies.filter((s) => s.report_count > 0);
+        const href =
+          withReports.length === 1
+            ? `/dashboard?study=${withReports[0]!.id}`
+            : withReports.length
+              ? `/dashboard#person-${p.profile_id}`
+              : `/dashboard?view=upload&profile=${p.profile_id}`;
+        return (
+          <NavLink key={p.profile_id} href={href} active={p.studies.some((s) => s.id === study)}>
+            <Initials name={p.full_name} className="size-7" />
+            <span className="grid min-w-0 leading-tight">
+              <span className="truncate">{p.full_name}</span>
+              <span className="truncate text-xs text-muted-foreground">
+                {p.relationship === "self" ? "You" : relationshipLabel(p.relationship)}
+              </span>
+            </span>
+          </NavLink>
+        );
+      })}
+      <NavLink href="/dashboard?view=upload&newPerson=1">
+        <UserPlus /> <span className="text-muted-foreground">Add someone</span>
+      </NavLink>
+    </nav>
+  );
+}
+
+function AccountMenu({ name, email, logout }: { name: string; email: string; logout: () => void }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger className="flex w-full items-center gap-2 rounded-md p-2 text-left text-sm hover:bg-muted">
+        <Initials name={name || email} />
+        <span className="grid min-w-0 flex-1 leading-tight">
+          <span className="truncate font-medium">{name}</span>
+          <span className="truncate text-xs text-muted-foreground">{email}</span>
+        </span>
+        <ChevronsUpDown className="size-4 text-muted-foreground" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align="start" className="w-56">
+        <DropdownMenuLabel className="truncate font-normal text-muted-foreground">{email}</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <a href="/dashboard?view=account">
+            <Settings /> Account and data
+          </a>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <a href="/privacy">
+            <ShieldCheck /> Privacy
+          </a>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={logout}>
+          <LogOut /> Sign out
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** The app frame: a sidebar on wide screens (a drawer on phones) and a header for the current page. */
+export default function AppShell({
+  name,
+  email,
+  summary,
+  params,
+  title,
+  actions,
+  logout,
+  children,
+}: {
+  name: string;
+  email: string;
+  summary: DashboardSummary | null;
+  params: URLSearchParams;
+  title: React.ReactNode;
+  actions?: React.ReactNode;
+  logout: () => void;
+  children: React.ReactNode;
+}) {
+  const [drawer, setDrawer] = useState(false);
+  const page = params.toString();
+  useEffect(() => setDrawer(false), [page]);
+  const sidebar = (
+    <div className="flex h-full flex-col">
+      <a href="/dashboard" className="p-4">
+        <Brand />
+      </a>
+      <div className="flex-1 overflow-y-auto">
+        <Nav summary={summary} params={params} />
+      </div>
+      <div className="border-t p-2">
+        <AccountMenu name={name} email={email} logout={logout} />
+      </div>
+    </div>
+  );
+  return (
+    <div className="flex min-h-svh">
+      <a
+        href="#main-content"
+        className="sr-only z-50 rounded-md bg-background px-3 py-2 text-sm shadow focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+      >
+        Skip to content
+      </a>
+      <aside className="sticky top-0 hidden h-svh w-64 shrink-0 border-r bg-card md:block">{sidebar}</aside>
+      <Sheet open={drawer} onOpenChange={setDrawer}>
+        <SheetContent side="left" className="w-72 p-0">
+          <SheetTitle className="sr-only">Menu</SheetTitle>
+          {sidebar}
+        </SheetContent>
+      </Sheet>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-10 flex h-14 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur">
+          <Button variant="ghost" size="icon" className="-ml-2 md:hidden" aria-label="Open menu" onClick={() => setDrawer(true)}>
+            <Menu />
+          </Button>
+          <div className="min-w-0 flex-1 truncate text-sm">{title}</div>
+          {actions && <div className="flex items-center gap-2">{actions}</div>}
+        </header>
+        <main id="main-content" className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-8">
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}

@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useAuth } from "@/lib/auth-context";
 import {
   fetchProfiles,
@@ -8,24 +8,35 @@ import {
   fetchReportHistory,
   fetchStudyCombinedReport,
   fetchReportById,
-  deleteStudy,
   exportExcel,
   type DashboardSummary,
   type AnalysisHistoryItem,
   type AnalysisResponse,
   type ReportJob,
 } from "@/lib/api";
-import { summariseTests, summariseStudy } from "@/lib/results";
+import { summariseTests, summariseStudy, doctorList } from "@/lib/results";
 import { formatDate } from "@/lib/format";
-import TopBar from "./TopBar";
+import AppShell from "./AppShell";
 import HomeScreen from "./HomeScreen";
 import UploadScreen from "./UploadScreen";
 import ResultsScreen from "./ResultsScreen";
 import TestScreen from "./TestScreen";
+import StudyActions from "./StudyActions";
 import AssistantPanel from "./AssistantPanel";
 import AccountScreen from "./AccountScreen";
 import VerifyEmailPanel from "./VerifyEmailPanel";
 import { Skeleton, Disclaimer } from "./ui";
+import { toast } from "sonner";
+import { ChevronDown, ClipboardCopy, FileDown, FileSpreadsheet, Upload } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { relationshipLabel } from "./helpers";
 import { useTokenRetry } from "./useTokenRetry";
 import { ACTIVE_JOB_KEY } from "./types";
 import { useUploadJob } from "./useUploadJob";
@@ -35,16 +46,24 @@ export default function DashboardPage() {
   const [params, setParams] = useState(() => new URLSearchParams());
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [history, setHistory] = useState<AnalysisHistoryItem[]>([]);
-  const [analysis, setAnalysis] = useState<AnalysisResponse | null>(null);
+  // The loaded result remembers which page it belongs to, so a new page never shows the previous page's results.
+  const [loaded, setLoaded] = useState<{ target: string; data: AnalysisResponse } | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [retryKey, setRetryKey] = useState(0);
+  // After a navigation: where to scroll (a saved position on Back, or a #section) and whether to move focus to the new heading.
+  const after = useRef<{ scrollY?: number; hash?: string; focus?: boolean }>({});
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [loadingResult, setLoadingResult] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState("");
   const navigate = useCallback((url: string) => {
+    window.history.replaceState({ ...window.history.state, scrollY: window.scrollY }, "");
     window.history.pushState(null, "", url);
+    const hash = new URL(url, window.location.href).hash;
+    after.current = { hash: hash || undefined, focus: true };
     setParams(new URLSearchParams(window.location.search));
-    window.scrollTo(0, 0);
+    if (!hash) window.scrollTo(0, 0);
   }, []);
   useEffect(() => {
     const click = (event: MouseEvent) => {
@@ -64,8 +83,10 @@ export default function DashboardPage() {
       const url = new URL(link.href, location.href);
       if (url.origin !== location.origin || url.pathname !== "/dashboard")
         return;
+      // A link to a section of this same page: let the browser scroll to it.
+      if (url.search === location.search && url.hash) return;
       event.preventDefault();
-      navigate(url.pathname + url.search);
+      navigate(url.pathname + url.search + url.hash);
     };
     document.addEventListener("click", click);
     return () => document.removeEventListener("click", click);
@@ -74,7 +95,10 @@ export default function DashboardPage() {
     if (localStorage.getItem(ACTIVE_JOB_KEY))
       window.history.replaceState(null, "", "/dashboard?view=upload");
     setParams(new URLSearchParams(window.location.search));
-    const pop = () => setParams(new URLSearchParams(window.location.search));
+    const pop = (event: PopStateEvent) => {
+      after.current = { scrollY: (event.state as { scrollY?: number } | null)?.scrollY ?? 0 };
+      setParams(new URLSearchParams(window.location.search));
+    };
     window.addEventListener("popstate", pop);
     return () => window.removeEventListener("popstate", pop);
   }, []);
@@ -118,21 +142,30 @@ export default function DashboardPage() {
     : `?analysis=${saved}`;
   useEffect(() => {
     // Wait for Firebase to restore the sign-in: asking before it has would read as an expired session.
-    if (!auth.user || !auth.emailVerified || view === "upload" || (!study && !saved)) return;
+    if (
+      !auth.user ||
+      !auth.emailVerified ||
+      view === "upload" ||
+      (!study && !saved)
+    )
+      return;
     let active = true;
+    const loadingFor = study ? `study-${study}` : `history-${saved}`;
     setLoadingResult(true);
-    setAnalysis(null);
+    setLoadError("");
     void run(() =>
       study ? fetchStudyCombinedReport(study) : fetchReportById(Number(saved)),
     )
       .then((a) => {
-        if (active) setAnalysis(a);
+        if (active) setLoaded({ target: loadingFor, data: a });
       })
-      .catch(() => {
-        if (active) {
-          setNotice("That study could not be opened.");
-          navigate("/dashboard");
-        }
+      .catch((e) => {
+        if (active)
+          setLoadError(
+            e instanceof Error && e.message
+              ? e.message
+              : "These results could not be opened.",
+          );
       })
       .finally(() => {
         if (active) setLoadingResult(false);
@@ -140,7 +173,8 @@ export default function DashboardPage() {
     return () => {
       active = false;
     };
-  }, [auth.user, study, saved, view, run, navigate, auth.emailVerified]);
+  }, [auth.user, study, saved, view, run, auth.emailVerified, retryKey]);
+  const analysis = loaded && loaded.target === target ? loaded.data : null;
   const completed = useCallback(
     (j: ReportJob) => {
       void reload();
@@ -163,20 +197,34 @@ export default function DashboardPage() {
     run,
     completed,
   );
-  const tests = useMemo(
+  const allTests = useMemo(
     () => summariseTests(analysis?.records ?? []),
     [analysis],
   );
-  const selectedTest = tests.find((t) => t.name === params.get("test"));
+  const tests = allTests;
+  const selectedTest = allTests.find((t) => t.name === params.get("test"));
   const personGroup = summary?.profiles.find((p) =>
     p.studies.some((s) => s.id === study),
   );
   const studyInfo = personGroup?.studies.find((s) => s.id === study);
   const person =
     personGroup?.full_name || analysis?.patient_info.name || "Your";
-  const title =
+  const studyName =
     studyInfo?.name || `Report of ${formatDate(analysis?.patient_info.date)}`;
+  const studyTitle = studyName;
   const stats = summariseStudy(tests);
+  // Once the new page has rendered: restore the scroll position on Back, scroll to a #section, and move focus to the heading.
+  useEffect(() => {
+    const a = after.current;
+    if (!a.hash && a.scrollY === undefined && !a.focus) return;
+    if ((study || saved) && !view && !analysis && !loadError) return;
+    after.current = {};
+    requestAnimationFrame(() => {
+      if (a.hash) document.getElementById(a.hash.slice(1))?.scrollIntoView();
+      else if (a.scrollY !== undefined) window.scrollTo(0, a.scrollY);
+      if (a.focus) document.querySelector<HTMLElement>("#main-content h1")?.focus({ preventScroll: true });
+    });
+  }, [params, analysis, summary, loadError, study, saved, view]);
   useEffect(() => {
     if (analysis && params.has("test") && !selectedTest) {
       setNotice("That test is not in this study.");
@@ -185,9 +233,12 @@ export default function DashboardPage() {
   }, [analysis, params, selectedTest, base, navigate]);
   useEffect(() => {
     if (!notice) return;
-    const timer = setTimeout(() => setNotice(""), 5000);
-    return () => clearTimeout(timer);
+    toast(notice);
+    setNotice("");
   }, [notice]);
+  useEffect(() => {
+    if (exportError) toast.error(exportError);
+  }, [exportError]);
   async function download(kind: "pdf" | "excel") {
     if (!analysis || exporting) return;
     setExporting(true);
@@ -202,7 +253,7 @@ export default function DashboardPage() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `LabTrail-results.${kind === "pdf" ? "pdf" : "xlsx"}`;
+      a.download = `LabTrail ${studyTitle} ${new Date().toISOString().slice(0, 10)}.${kind === "pdf" ? "pdf" : "xlsx"}`.replace(/[\\/:*?"<>|]/g, "-");
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) {
@@ -221,7 +272,7 @@ export default function DashboardPage() {
   };
   if (auth.loading || !auth.user)
     return (
-      <main className="page">
+      <main className="mx-auto max-w-5xl p-8">
         <Skeleton />
       </main>
     );
@@ -234,173 +285,215 @@ export default function DashboardPage() {
         onSignOut={() => void logout()}
       />
     );
-  return (
-    <>
-      <TopBar
-        name={auth.user.displayName || auth.user.email?.split("@")[0] || "You"}
-        email={auth.user.email || ""}
-        logout={() => void logout()}
-      />
-      {notice && (
-        <p className="toast" role="status">
-          {notice}
-        </p>
-      )}
-      {error && (
-        <div className="page">
-          <div className="banner banner-critical" role="alert">
-            {error}
-            <button className="btn btn-secondary" onClick={() => void reload()}>
-              Try again
-            </button>
-          </div>
-        </div>
-      )}
-      {upload.busy && view !== "upload" && (
-        <div className="page">
-          <div className="banner banner-info">
-            Reading reports. {upload.job?.progress.processed ?? 0} finished.
-            <a href="?view=upload">View progress</a>
-          </div>
-        </div>
-      )}
-      {view === "upload" ? (
-        <UploadScreen
-          params={params}
-          upload={upload}
-          run={run}
-          reload={() => void reload()}
-        />
-      ) : view === "account" ? (
-        <main className="page page-narrow stack">
-          <a href="/dashboard">← Family</a>
-          <AccountScreen
-            runWithTokenRetry={run}
-            onAccountDeleted={() => window.location.assign("/login")}
-          />
-        </main>
-      ) : target ? (
-        <main className="page has-fab">
-          <nav className="crumbs">
-            <a href={selectedTest ? `/dashboard${base}` : "/dashboard"}>
-              ← {selectedTest ? title : "Family"}
+  const userName = auth.user.displayName || auth.user.email?.split("@")[0] || "You";
+  const reportCount = analysis
+    ? analysis.combined_report_file_names?.length || new Set(analysis.records.map((r) => r.Source_Filename)).size
+    : 0;
+  const who = personGroup
+    ? `${person} · ${personGroup.relationship === "self" ? "You" : relationshipLabel(personGroup.relationship)}`
+    : person;
+  const personHref = personGroup ? `/dashboard#person-${personGroup.profile_id}` : "/dashboard";
+  const crumb = (href: string, label: string, className = "") => (
+    <a href={href} className={`truncate text-muted-foreground hover:text-foreground ${className}`}>
+      {label}
+    </a>
+  );
+  const sep = (className = "") => (
+    <span aria-hidden="true" className={`text-muted-foreground ${className}`}>
+      /
+    </span>
+  );
+  const pageLabel = selectedTest?.name || studyTitle;
+  const title =
+    view === "upload" ? (
+      <span className="font-medium">Add reports</span>
+    ) : view === "account" ? (
+      <span className="font-medium">Account and data</span>
+    ) : target ? (
+      <nav aria-label="Breadcrumb">
+        <ol className="flex min-w-0 items-center gap-1.5">
+          <li className="hidden min-w-0 sm:flex sm:items-center sm:gap-1.5">
+            {crumb(personHref, who)}
+            {sep()}
+          </li>
+          {selectedTest && (
+            <li className="flex min-w-0 items-center gap-1.5">
+              {crumb(`/dashboard${base}`, studyTitle, "max-w-32 sm:max-w-none")}
+              {sep()}
+            </li>
+          )}
+          <li className="min-w-0 truncate font-medium" aria-current="page">
+            {pageLabel}
+          </li>
+        </ol>
+      </nav>
+    ) : (
+      <span className="font-medium">Home</span>
+    );
+  const addHref = `?view=upload&study=${study}&profile=${personGroup?.profile_id || ""}`;
+  const actions =
+    target && analysis && !selectedTest ? (
+      <>
+        {study && (
+          <Button size="sm" asChild className="hidden sm:inline-flex">
+            <a href={addHref}>
+              <Upload /> Add reports
             </a>
-            <span>
-              {person}
-              {personGroup &&
-                ` · ${personGroup.relationship === "self" ? "You" : personGroup.relationship}`}
-            </span>
-          </nav>
-          {loadingResult || !analysis ? (
+          </Button>
+        )}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="sm" variant="outline" disabled={exporting} className="max-sm:size-9 max-sm:px-0" aria-label="Export and add">
+              <FileDown className="sm:hidden" />
+              <span className="hidden sm:inline">{exporting ? "Preparing..." : "Export"}</span>
+              <ChevronDown className="hidden sm:block" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-64">
+            {study && (
+              <DropdownMenuItem asChild className="sm:hidden">
+                <a href={addHref}>
+                  <Upload /> Add reports for {person.split(" ")[0]}
+                </a>
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem onSelect={() => void download("pdf")}>
+              <FileDown /> Download summary (PDF)
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={async () => {
+                try {
+                  await navigator.clipboard.writeText(
+                    `${person}\n${studyTitle}\n${formatDate(stats.latestReportDate)}\n${doctorList(tests).join("\n")}`,
+                  );
+                  setNotice("Flagged results copied");
+                } catch {
+                  setExportError("Could not copy the flagged results. Please try again.");
+                }
+              }}
+            >
+              <ClipboardCopy /> Copy flagged results
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void download("excel")}>
+              <FileSpreadsheet /> Download every result (Excel)
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        {study && (
+          <StudyActions
+            id={study}
+            title={studyTitle}
+            count={reportCount}
+            run={run}
+            deleted={async () => {
+              await reload();
+              navigate("/dashboard");
+            }}
+            renamed={async () => {
+              await reload();
+            }}
+          />
+        )}
+      </>
+    ) : null;
+  const heading = (text: string, sub: string) => (
+    <div>
+      <h1 tabIndex={-1} className="text-2xl font-semibold tracking-tight outline-none md:text-3xl">
+        {text}
+      </h1>
+      <p className="mt-1 text-sm text-muted-foreground md:text-base">{sub}</p>
+    </div>
+  );
+  return (
+    <AppShell
+      name={userName}
+      email={auth.user.email || ""}
+      summary={summary}
+      params={params}
+      title={title}
+      actions={actions}
+      logout={() => void logout()}
+    >
+      <div className="grid gap-6">
+        {error && (
+          <Alert variant="destructive">
+            <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+              {error}
+              <Button variant="outline" size="sm" onClick={() => void reload()}>
+                Try again
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
+        {upload.busy && view !== "upload" && (
+          <Alert role="status">
+            <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+              Reading reports. {upload.job?.progress.processed ?? 0} finished.
+              <Button variant="link" size="sm" asChild className="px-0">
+                <a href="?view=upload">View progress</a>
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
+        {view === "upload" ? (
+          <UploadScreen params={params} upload={upload} run={run} reload={() => void reload()} />
+        ) : view === "account" ? (
+          <AccountScreen runWithTokenRetry={run} onAccountDeleted={() => window.location.assign("/login")} />
+        ) : target ? (
+          loadError ? (
+            <div className="grid max-w-xl gap-4">
+              {heading("These results could not be opened", loadError)}
+              <div className="flex gap-2">
+                <Button onClick={() => setRetryKey((k) => k + 1)}>Try again</Button>
+                <Button variant="outline" asChild>
+                  <a href="/dashboard">Back to home</a>
+                </Button>
+              </div>
+            </div>
+          ) : loadingResult || !analysis ? (
             <Skeleton />
           ) : (
-            <>
-              <div className="page-heading">
-                <div className="grow">
-                  <h1 className="display">{selectedTest?.name || title}</h1>
-                  <p className="soft">
-                    {selectedTest
-                      ? `${selectedTest.category}${selectedTest.printedNames.length ? ` · Printed as ${selectedTest.printedNames.join(", ")}` : ""}`
-                      : `${analysis.combined_report_file_names?.length || new Set(analysis.records.map((r) => r.Source_Filename)).size} reports · ${stats.earliestReportDate && stats.earliestReportDate !== stats.latestReportDate ? `${formatDate(stats.earliestReportDate)} to ` : ""}${formatDate(stats.latestReportDate)}`}
-                  </p>
+            <div className="grid gap-6">
+              {selectedTest
+                ? heading(
+                    selectedTest.name,
+                    `${who} · ${selectedTest.category}${selectedTest.printedNames.length ? ` · On the report as ${selectedTest.printedNames.join(", ")}` : ""}`,
+                  )
+                : heading(
+                      studyTitle,
+                      `${who} · ${reportCount} reports · ${stats.earliestReportDate && stats.earliestReportDate !== stats.latestReportDate ? `${formatDate(stats.earliestReportDate)} to ` : ""}${formatDate(stats.latestReportDate)}${studyInfo?.consistent_lab_name ? ` · ${studyInfo.consistent_lab_name}` : ""}`,
+                    )}
+              {selectedTest ? (
+                <div className="grid gap-6">
+                  <TestScreen test={selectedTest} />
+                  <AssistantPanel
+                    key={target + selectedTest.name}
+                    person={person}
+                    target={target}
+                    test={selectedTest.name}
+                    run={run}
+                  />
                 </div>
-                <div className="row row-wrap">
-                  {study && (
-                    <a
-                      className="btn btn-primary"
-                      href={`?view=upload&study=${study}&profile=${personGroup?.profile_id || ""}`}
-                    >
-                      Add reports
-                    </a>
-                  )}
-                  <details>
-                    <summary className="btn btn-secondary">
-                      {exporting ? "Preparing..." : "Download"}
-                    </summary>
-                    <div className="stack">
-                      <button
-                        className="btn btn-secondary"
-                        disabled={exporting}
-                        onClick={() => void download("pdf")}
-                      >
-                        PDF summary for the doctor
-                      </button>
-                      <button
-                        className="btn btn-secondary"
-                        disabled={exporting}
-                        onClick={() => void download("excel")}
-                      >
-                        Excel sheet of every result
-                      </button>
-                    </div>
-                  </details>
-                </div>
-              </div>
-              {exportError && <p role="alert">{exportError}</p>}
-              <div className="with-rail">
-                <div>
-                  {selectedTest ? (
-                    <TestScreen test={selectedTest} />
-                  ) : (
-                    <ResultsScreen
-                      analysis={analysis}
-                      tests={tests}
-                      base={base}
-                      person={person}
-                      title={title}
-                      download={() => void download("pdf")}
-                    />
-                  )}
-                  <Disclaimer />
-                  {study && (
-                    <button
-                      className="btn btn-danger"
-                      onClick={async () => {
-                        if (
-                          !confirm(
-                            `Delete ${title} and all its reports? This cannot be undone.`,
-                          )
-                        )
-                          return;
-                        try {
-                          await run(() => deleteStudy(study));
-                          await reload();
-                          navigate("/dashboard");
-                        } catch (e) {
-                          setError(
-                            e instanceof Error
-                              ? e.message
-                              : "Could not delete study.",
-                          );
-                        }
-                      }}
-                    >
-                      Delete this study
-                    </button>
-                  )}
-                </div>
-                <AssistantPanel
-                  key={target}
-                  person={person}
-                  target={target}
-                  test={selectedTest?.name}
-                  run={run}
-                />
-              </div>
-            </>
-          )}
-        </main>
-      ) : (
-        <HomeScreen
-          name={
-            auth.user.displayName || auth.user.email?.split("@")[0] || "You"
-          }
-          summary={summary}
-          history={history}
-          reload={() => void reload()}
-          run={run}
-        />
-      )}
-    </>
+              ) : (
+                <>
+                  <ResultsScreen
+                    analysis={analysis}
+                    tests={tests}
+                    base={base}
+                    person={person}
+                    title={studyTitle}
+                    download={() => void download("pdf")}
+                  />
+                  <AssistantPanel key={target} person={person} target={target} run={run} />
+                </>
+              )}
+              <Disclaimer />
+            </div>
+          )
+        ) : (
+          <HomeScreen name={userName} summary={summary} history={history} reload={() => void reload()} run={run} />
+        )}
+      </div>
+    </AppShell>
   );
 }
