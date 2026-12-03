@@ -11,9 +11,11 @@ from .normalization import CONCERNING_STATUS_VALUES
 from .values import parse_date_dd_mm_yyyy
 
 HISTORY_TURNS = 8
-TABLE_ROWS = 80
-TIMELINE_DATES = 12
-SNAPSHOT_TESTS = 40
+ANSWER_TOKENS = 2000
+REPORT_DATES = 24
+# Every value of a test outside the lab's range or named in the question; the latest few of the others.
+VALUES_PER_TEST = 8
+VALUES_PER_STEADY_TEST = 3
 
 
 class ChatUnavailable(Exception):
@@ -40,25 +42,64 @@ def _line(row: dict[str, Any]) -> str:
     return f"{row.get('Test_Name', 'Unknown')}: {row.get('Result', 'N/A')}{unit} [{row.get('Status') or 'N/A'}{reference}] on {row.get('Test_Date') or 'unknown date'}"
 
 
+def _same_range(a: str | None, b: str | None) -> bool:
+    """Ranges that differ only in spacing or punctuation, as one lab prints them from report to report."""
+    return re.sub(r"[^0-9a-z<>=.]", "", (a or "").lower()) == re.sub(r"[^0-9a-z<>=.]", "", (b or "").lower())
+
+
+def _reading(row: dict[str, Any], range_shown: str | None) -> str:
+    """One value of a test: `7.4 [High] on 05-03-2024`, naming the range only when it differs from the test's line."""
+    reference = row.get("Reference_Range") if row.get("Reference_Range") not in (None, "", "N/A") else None
+    # Only a status outside the range is named; the line says once that the rest are inside it.
+    status = str(row.get("Status")) if _is_concerning(row) else ""
+    extra = f"range {reference}" if reference and not _same_range(reference, range_shown) else ""
+    note = ", ".join(part for part in (status, extra) if part)
+    return f"{row.get('Result', 'N/A')}{f' [{note}]' if note else ''} on {row.get('Test_Date') or 'unknown date'}"
+
+
+def _test_line(name: str, readings: list[dict[str, Any]], limit: int) -> str:
+    latest = readings[0]
+    unit = latest.get("Unit") if latest.get("Unit") not in (None, "", "N/A") else None
+    reference = latest.get("Reference_Range") if latest.get("Reference_Range") not in (None, "", "N/A") else None
+    label = ", ".join(part for part in (unit, f"range {reference}" if reference else None) if part)
+    older = len(readings) - limit
+    values = "; ".join(_reading(r, reference) for r in readings[:limit])
+    more = f"; {older} older not shown" if older > 0 else ""
+    return f"{name}{f' ({label})' if label else ''}: {values}{more}"
+
+
 def build_prompt(records: list[dict[str, Any]], question: str, history: list[dict[str, str]], guidelines: list[str]) -> str:
-    """Newest data first, abnormal results first: limits used to cut the newest reports away."""
+    """One line per test with its values newest first, tests outside the lab's range first.
+
+    Every test is shown once, so a long history costs a few words per value instead of a full row: the whole
+    question then fits one free-tier minute of a fast model.
+    """
     dated = sorted(((_date(r), r) for r in records), key=lambda pair: pair[0] or datetime.min, reverse=True)
     rows = [r for _, r in dated]
 
-    by_date: dict[str, list[dict[str, Any]]] = {}
+    by_date: dict[str, int] = {}
     for row in rows:
-        by_date.setdefault(str(row.get("Test_Date") or "unknown date"), []).append(row)
-    timeline = []
-    for label, group in list(by_date.items())[:TIMELINE_DATES]:
-        abnormal = [_line(r) for r in group if _is_concerning(r)][:10]
-        timeline.append(f"{label}: {len(group)} tests; outside range: {'; '.join(abnormal) or 'none'}")
+        label = str(row.get("Test_Date") or "unknown date")
+        by_date[label] = by_date.get(label, 0) + 1
+    reports = ", ".join(f"{label} ({count} tests)" for label, count in list(by_date.items())[:REPORT_DATES])
 
-    # The latest reading of each test. Undated rows sort last, so one only counts when the test has no dated reading.
-    latest: dict[str, dict[str, Any]] = {}
+    # Undated rows sort last, so the newest dated reading leads each test's line.
+    by_test: dict[str, list[dict[str, Any]]] = {}
     for row in rows:
-        latest.setdefault(str(row.get("Test_Name") or ""), row)
-    latest.pop("", None)
-    snapshot = sorted(latest.values(), key=lambda r: not _is_concerning(r))[:SNAPSHOT_TESTS]
+        name = str(row.get("Test_Name") or "")
+        if name:
+            by_test.setdefault(name, []).append(row)
+    asked = question.lower()
+
+    def watched(name: str, readings: list[dict[str, Any]]) -> bool:
+        return any(_is_concerning(r) for r in readings) or name.lower() in asked
+
+    ordered = sorted(by_test.items(), key=lambda item: not _is_concerning(item[1][0]))
+
+    tests = [
+        _test_line(name, readings, VALUES_PER_TEST if watched(name, readings) else VALUES_PER_STEADY_TEST)
+        for name, readings in ordered
+    ]
 
     conversation = "\n".join(
         f"{turn['role'].capitalize()}: {turn['content'].strip()}" for turn in history[-HISTORY_TURNS:] if turn.get("content")
@@ -69,8 +110,10 @@ def build_prompt(records: list[dict[str, Any]], question: str, history: list[dic
 
 RULES
 - Answer only from the report data below. If the answer is not in the data, say so plainly.
-- Start with the facts: each result you rely on, with its value, unit and date, and whether it is inside or
-  outside the range printed by the lab. Explain after that.
+- Open with the answer to the question in one or two plain sentences.
+- Then the facts it rests on: only the results that matter for this question, each with its value, unit and date,
+  and whether it is inside or outside the range printed by the lab. Do not list every result.
+- End with one next step (for example what to ask the doctor, or which test to repeat).
 - Never call a result "normal" or "abnormal". Say "inside the lab's range" or "outside the lab's range": the lab's
   printed range is the only range this app uses.
 - Plain language, short sentences. Use all dates, not only the latest. Say when a test has not been repeated recently.
@@ -85,14 +128,11 @@ RULES
 - Format with short markdown sections and bullet points. Do not use tables.
 
 <report_data>
-Results by date, newest first:
-{chr(10).join(timeline) or 'none'}
+Reports, newest first: {reports or 'none'}
 
-Latest value of each test, results outside range first:
-{chr(10).join(_line(r) for r in snapshot) or 'none'}
-
-All results, newest first (up to {TABLE_ROWS}):
-{chr(10).join(_line(r) for r in rows[:TABLE_ROWS]) or 'none'}
+Each test with its values newest first. A value outside the lab's range has the lab's flag in [brackets]
+(High, Low, Positive, Critical...); a value without one was not flagged by the lab. Tests outside the range come first:
+{chr(10).join(tests) or 'none'}
 </report_data>
 
 {extracts or '<guideline>none relevant</guideline>'}
@@ -114,7 +154,8 @@ def ask_model(prompt: str, api_key: str) -> str:
             api_key=api_key,
             models=CHAT_MODEL_CANDIDATES,
             # Low thinking answers in ~6s with the same content; the default often ran past the deadline.
-            config={"temperature": 0.3, "thinking_config": {"thinking_level": "low"}},
+            # The answer cap keeps one question inside a fast model's free minute (Groq: 8,000 tokens).
+            config={"temperature": 0.3, "thinking_config": {"thinking_level": "low"}, "max_output_tokens": ANSWER_TOKENS},
             timeout_seconds=CHAT_MODEL_TIMEOUT_SECONDS,
         )
     except ModelUnavailable as exc:
