@@ -248,7 +248,7 @@ export default function LoginPage() {
                 <div className="relative">
                   <Input
                     id="password"
-                    className="pr-9"
+                    className="pr-11"
                     autoComplete={mode === "login" ? "current-password" : "new-password"}
                     disabled={isPending}
                     minLength={6}
@@ -260,7 +260,7 @@ export default function LoginPage() {
                     onChange={(e) => setPassword(e.target.value)}
                   />
                   <button
-                    className="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    className="absolute top-1/2 right-0 flex size-11 -translate-y-1/2 items-center justify-center text-muted-foreground hover:text-foreground"
                     disabled={isPending}
                     aria-label={showPassword ? "Hide password" : "Show password"}
                     onClick={(e) => {

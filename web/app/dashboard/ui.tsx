@@ -12,11 +12,12 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { formatDate } from "@/lib/format";
 
 export const statusLabels = {
   critical: "Critical",
-  high: "High",
-  low: "Low",
+  high: "Above range",
+  low: "Below range",
   normal: "In range",
   borderline: "Borderline",
   detected: "Detected",
@@ -47,8 +48,8 @@ export const toneText = {
 };
 export const toneFill = {
   critical: "bg-red-500",
-  outside: "bg-amber-500",
-  ok: "bg-emerald-500",
+  outside: "bg-amber-600 dark:bg-amber-500",
+  ok: "bg-emerald-600 dark:bg-emerald-500",
   none: "bg-muted-foreground/40",
 };
 const toneBadge = {
@@ -60,29 +61,86 @@ const toneBadge = {
   none: "text-muted-foreground",
 };
 
+/** The chip's words. A text result such as "Present ++" is "Detected", not "Above range". */
+export function statusLabel(status: StatusKind, opts: { negative?: boolean; valueText?: string; numeric?: boolean } = {}) {
+  if (opts.negative) return "As expected";
+  if (opts.numeric === false && ["high", "low", "detected", "borderline"].includes(status))
+    return /present|positive|detected|reactive|\+/i.test(opts.valueText ?? "") ? "Detected" : "Not as expected";
+  return statusLabels[status];
+}
+
 export function StatusChip({
   status,
   negative = false,
+  numeric,
+  valueText,
   className,
 }: {
   status: StatusKind;
   negative?: boolean;
+  numeric?: boolean;
+  valueText?: string;
   className?: string;
 }) {
-  const Icon = statusIcons[status];
+  const label = statusLabel(status, { negative, numeric, valueText });
+  const Icon = label === "Detected" || label === "Not as expected" ? statusIcons.detected : statusIcons[status];
   return (
     <Badge variant="outline" className={cn(toneBadge[tone(status)], className)}>
-      <Icon />
-      {negative ? "As expected" : statusLabels[status]}
+      <Icon aria-hidden="true" />
+      {label}
     </Badge>
+  );
+}
+
+export type CriticalItem = {
+  key: string;
+  who?: string;
+  name: string;
+  href: string;
+  valueText: string;
+  unit: string;
+  date: string | null;
+  rangeText: string;
+  hasRange: boolean;
+};
+
+/** A result the lab itself marked critical. States what the lab said and when; it does not invent urgency. */
+export function CriticalAlert({ items }: { items: CriticalItem[] }) {
+  if (!items.length) return null;
+  return (
+    <section
+      aria-labelledby="critical-title"
+      className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg border border-red-300 bg-red-50 p-4 text-sm dark:border-red-900 dark:bg-red-950/40"
+    >
+      <OctagonAlert className="mt-0.5 size-4 text-red-700 dark:text-red-400" aria-hidden="true" />
+      <h2 id="critical-title" className="font-semibold text-red-800 dark:text-red-300">
+        The lab marked {items.length === 1 ? "this result" : `${items.length} results`} critical
+      </h2>
+      <div className="col-start-2 grid gap-2 text-foreground">
+        {items.map((c) => (
+          <p key={c.key}>
+            {c.who && `${c.who}: `}
+            <a className="font-medium underline underline-offset-4" href={c.href}>
+              {c.name}
+            </a>{" "}
+            was {c.valueText} {c.unit} on {formatDate(c.date)}
+            {c.hasRange ? `, outside the lab's range of ${c.rangeText}` : ""}.
+          </p>
+        ))}
+        <p className="text-muted-foreground">
+          If no doctor has seen {items.length === 1 ? "this result" : "these results"} yet, show them and ask how soon it needs
+          attention.
+        </p>
+      </div>
+    </section>
   );
 }
 
 export function Disclaimer() {
   return (
     <p className="mt-10 border-t pt-4 text-xs text-muted-foreground">
-      &quot;High&quot;, &quot;Low&quot; and &quot;Critical&quot; come from the
-      ranges printed on each lab report. This is not medical advice and can
+      &quot;Above range&quot;, &quot;Below range&quot; and &quot;Critical&quot; come from the
+      ranges and flags printed on each lab report. This is not medical advice and can
       contain mistakes. Check every result with your doctor.{" "}
       <a className="underline underline-offset-4" href="/privacy">
         How your data is handled
@@ -108,8 +166,8 @@ export function LoadingCards() {
 }
 
 export const verdictLabels = {
-  better: "Getting better",
-  worse: "Getting worse",
+  better: "Closer to the range",
+  worse: "Further from the range",
   same: "About the same",
   "back-in-range": "Back in range",
   first: "First reading",

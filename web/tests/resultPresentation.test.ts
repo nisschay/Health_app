@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { summariseTests } from "../lib/results";
-import { recentAttention } from "../lib/resultPresentation";
+import { summariseStudy, summariseTests } from "../lib/results";
+import { recentAttention, studyHeadline } from "../lib/resultPresentation";
 
 describe("v2 attention order", () => {
   it("shows critical first, then newest outside readings, with stable name order", () => {
@@ -45,5 +45,32 @@ describe("v2 attention order", () => {
       "Unknown date",
     ]);
     expect(tests).toHaveLength(6);
+  });
+});
+
+describe("study headline", () => {
+  const study = (rows: { name: string; status: string; range?: string }[]) =>
+    summariseStudy(
+      summariseTests(
+        rows.map((r) => ({ Test_Name: r.name, Result: 5, Status: r.status, Reference_Range: r.range ?? "1-10", Test_Date: "2026-01-01" })),
+      ),
+    );
+
+  it("says all are in range only when every test was classified in range", () => {
+    expect(studyHeadline(study([{ name: "A", status: "Normal" }, { name: "B", status: "Normal" }]))).toBe(
+      "All 2 tests are inside the lab's range",
+    );
+  });
+
+  it("does not call unclassified results in range", () => {
+    expect(studyHeadline(study([{ name: "A", status: "Normal" }, { name: "B", status: "N/A", range: "" }]))).toBe(
+      "1 of 2 tests are inside the lab's range",
+    );
+  });
+
+  it("leads with what the lab marked critical", () => {
+    expect(studyHeadline(study([{ name: "A", status: "Critical" }, { name: "B", status: "High" }]))).toBe(
+      "The lab marked 1 result critical",
+    );
   });
 });

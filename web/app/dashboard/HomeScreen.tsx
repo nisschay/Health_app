@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   fetchStudyCombinedReport,
   deleteProfile,
@@ -7,15 +7,26 @@ import {
   type AnalysisHistoryItem,
   type AnalysisResponse,
 } from "@/lib/api";
-import { normalizeStatus, summariseStudy, summariseTests } from "@/lib/results";
+import { normalizeStatus, summariseTests } from "@/lib/results";
 import { formatDate, plural } from "@/lib/format";
 import { parseMedicalDate } from "@/lib/medicalDate";
 import { recentAttention } from "@/lib/resultPresentation";
 import { buildUserInitials, relationshipLabel } from "./helpers";
-import { Disclaimer, LoadingCards, SectionHead } from "./ui";
+import { CriticalAlert, Disclaimer, LoadingCards, SectionHead } from "./ui";
+import { CountBar } from "./StudySummary";
 import ResultRow from "./ResultRow";
-import { ChevronRight, CircleAlert, FileText, MoreHorizontal, Plus, Trash2, Upload, UserPlus } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { ChevronRight, FileText, MoreHorizontal, Plus, Trash2, Upload, UserPlus } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -36,35 +47,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 
-function CountBar({ records }: { records: AnalysisResponse }) {
-  const s = summariseStudy(summariseTests(records.records));
-  const outside = s.attention - s.critical;
-  return (
-    <div className="grid gap-2">
-      <div className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-        {[
-          [s.critical, "bg-red-500"],
-          [outside, "bg-amber-500"],
-          [s.inRange, "bg-emerald-500"],
-          [s.unknown, "bg-muted-foreground/30"],
-        ].map(([n, c]) => (Number(n) > 0 ? <span key={String(c)} className={String(c)} style={{ flex: Number(n) }} /> : null))}
-      </div>
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-        {s.critical > 0 && (
-          <span>
-            <b className="text-red-600 dark:text-red-400">{s.critical}</b> critical
-          </span>
-        )}
-        <span>
-          <b className="text-foreground">{outside}</b> outside range
-        </span>
-        <span>
-          <b className="text-foreground">{s.inRange}</b> in range
-        </span>
-      </div>
-    </div>
-  );
-}
+type Load = { state: "loading" } | { state: "failed" } | { state: "loaded"; data: AnalysisResponse };
+type Profile = DashboardSummary["profiles"][number];
 
 export default function HomeScreen({
   name,
@@ -79,56 +63,83 @@ export default function HomeScreen({
   reload: () => void;
   run: <T>(f: () => Promise<T>) => Promise<T>;
 }) {
-  const [reports, setReports] = useState<Record<string, AnalysisResponse>>({});
+  // One entry per study on the page now: loading, failed (with a retry) or loaded. Removed studies drop out.
+  const [loads, setLoads] = useState<Record<string, Load>>({});
   const [error, setError] = useState("");
+  const [removing, setRemoving] = useState<Profile | null>(null);
+  const [busy, setBusy] = useState(false);
+  const studies = (summary?.profiles.flatMap((p) => p.studies) ?? []).filter((s) => s.report_count > 0);
+  const studyKey = studies.map((s) => `${s.id}:${s.last_updated}`).join(",");
+
+  const load = useCallback(
+    async (id: string, isActive: () => boolean = () => true) => {
+      setLoads((prev) => ({ ...prev, [id]: { state: "loading" } }));
+      try {
+        const data = await run(() => fetchStudyCombinedReport(id));
+        if (isActive()) setLoads((prev) => ({ ...prev, [id]: { state: "loaded", data } }));
+      } catch {
+        if (isActive()) setLoads((prev) => ({ ...prev, [id]: { state: "failed" } }));
+      }
+    },
+    [run],
+  );
+
   useEffect(() => {
     let active = true;
-    const queue = [...(summary?.profiles.flatMap((p) => p.studies) ?? [])]
-      .filter((s) => s.report_count > 0)
-      .sort((a, b) => b.last_updated.localeCompare(a.last_updated));
+    const ids = studyKey ? studyKey.split(",").map((x) => x.split(":")[0]!) : [];
+    setLoads((prev) => Object.fromEntries(ids.map((id) => [id, prev[id] ?? { state: "loading" }])));
+    const queue = [...ids];
     const worker = async () => {
-      while (active && queue.length) {
-        const study = queue.shift()!;
-        try {
-          const r = await run(() => fetchStudyCombinedReport(study.id));
-          if (active) setReports((prev) => ({ ...prev, [study.id]: r }));
-        } catch {
-          /* The study stays listed and opens on click. */
-        }
-      }
+      while (active && queue.length) await load(queue.shift()!, () => active);
     };
     void Promise.all([worker(), worker()]);
     return () => {
       active = false;
     };
-  }, [summary, run]);
+  }, [studyKey, load]);
+
+  const loaded = Object.fromEntries(
+    Object.entries(loads).flatMap(([id, l]) => (l.state === "loaded" ? [[id, l.data] as const] : [])),
+  );
+  const ownerOf = (id: string) => summary?.profiles.find((p) => p.studies.some((s) => s.id === id));
   const first = name.split(" ")[0];
   const hour = new Date().getHours();
   const empty = summary && !summary.total_reports && !history.length;
-  const critical = Object.entries(reports).flatMap(([id, a]) =>
+  const critical = Object.entries(loaded).flatMap(([id, a]) =>
     summariseTests(a.records)
       .filter((t) => t.latest.status === "critical")
-      .map((t) => ({ id, t, who: summary?.profiles.find((p) => p.studies.some((s) => s.id === id))?.full_name })),
+      .map((t) => ({
+        key: id + t.name,
+        who: ownerOf(id)?.full_name,
+        name: t.name,
+        href: `?study=${id}&test=${encodeURIComponent(t.name)}`,
+        valueText: t.latest.valueText,
+        unit: t.latest.unit,
+        date: t.latest.date,
+        rangeText: t.latest.rangeText,
+        hasRange: t.latest.low !== null || t.latest.high !== null,
+      })),
   );
-  const recent = Object.entries(reports)
+  const recent = Object.entries(loaded)
     .flatMap(([id, a]) =>
       Array.from(new Set(a.records.map((r) => r.Source_Filename || "Report"))).map((file) => ({
         id,
         file,
-        who: summary?.profiles.find((p) => p.studies.some((s) => s.id === id))?.full_name,
+        who: ownerOf(id)?.full_name,
         rows: a.records.filter((r) => (r.Source_Filename || "Report") === file),
       })),
     )
     .sort((a, b) => parseMedicalDate(b.rows[0]?.Test_Date) - parseMedicalDate(a.rows[0]?.Test_Date));
+  const failed = studies.filter((s) => loads[s.id]?.state === "failed");
 
   return (
     <div className="grid gap-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight">
+          <h1 tabIndex={-1} className="text-2xl font-semibold tracking-tight outline-none md:text-3xl">
             Good {hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening"}, {first}
           </h1>
-          <p className="mt-1 text-muted-foreground">
+          <p className="mt-1 text-sm text-muted-foreground md:text-base">
             {summary
               ? `${plural(summary.profiles.length, "person", "people")} · ${plural(summary.total_reports, "report")}`
               : "Your family’s latest reports."}
@@ -180,37 +191,32 @@ export default function HomeScreen({
         </Card>
       ) : (
         <>
-          {critical.length > 0 && (
-            <Alert variant="destructive">
-              <CircleAlert />
-              <AlertTitle>Needs a doctor today</AlertTitle>
-              <AlertDescription>
-                {critical.map(({ id, t, who }) => (
-                  <p key={id + t.name}>
-                    {who}&apos;s{" "}
-                    <a className="font-medium underline underline-offset-4" href={`?study=${id}&test=${encodeURIComponent(t.name)}`}>
-                      {t.name}
-                    </a>{" "}
-                    was {t.latest.valueText} {t.latest.unit} on {formatDate(t.latest.date)}, marked critical by the lab.
-                  </p>
-                ))}
+          <CriticalAlert items={critical} />
+          {failed.length > 0 && (
+            <Alert>
+              <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+                Couldn&apos;t check {failed.map((s) => `${ownerOf(s.id)?.full_name ?? ""}'s ${s.name}`).join(", ")}, so
+                any flags in {failed.length === 1 ? "it" : "them"} are not shown here.
+                <Button variant="outline" size="sm" onClick={() => failed.forEach((s) => void load(s.id))}>
+                  Try again
+                </Button>
               </AlertDescription>
             </Alert>
           )}
           <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
             <section className="grid content-start gap-4">
-              <SectionHead title="People you look after" count={summary.profiles.length} />
+              <SectionHead title="People" count={summary.profiles.length} />
               {summary.profiles.map((p) => {
-                const studies = p.studies.filter((s) => s.report_count > 0);
+                const own = p.studies.filter((s) => s.report_count > 0);
                 return (
-                  <Card key={p.profile_id}>
-                    <CardHeader>
-                      <div className="flex items-center gap-3">
+                  <Card key={p.profile_id} id={`person-${p.profile_id}`} className="scroll-mt-20">
+                    <CardHeader className="flex flex-col gap-3 sm:grid">
+                      <div className="flex min-w-0 items-center gap-3">
                         <Avatar className="size-10">
                           <AvatarFallback>{buildUserInitials(p.full_name)}</AvatarFallback>
                         </Avatar>
                         <div className="min-w-0">
-                          <CardTitle className="flex items-center gap-2">
+                          <CardTitle className="flex flex-wrap items-center gap-2">
                             {p.full_name}
                             <Badge variant="secondary">{p.relationship === "self" ? "You" : relationshipLabel(p.relationship)}</Badge>
                           </CardTitle>
@@ -220,7 +226,7 @@ export default function HomeScreen({
                           </CardDescription>
                         </div>
                       </div>
-                      <CardAction className="flex gap-1">
+                      <CardAction className="col-start-auto row-start-auto flex gap-1 self-start justify-self-start sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:justify-self-end">
                         <Button variant="outline" size="sm" asChild>
                           <a href={`?view=upload&profile=${p.profile_id}`}>
                             <Plus /> Add reports
@@ -234,19 +240,7 @@ export default function HomeScreen({
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
-                              <DropdownMenuItem
-                                variant="destructive"
-                                onSelect={async () => {
-                                  if (!confirm(`Remove ${p.full_name} and all their studies and reports? This cannot be undone.`))
-                                    return;
-                                  try {
-                                    await run(() => deleteProfile(p.profile_id));
-                                    reload();
-                                  } catch (e) {
-                                    setError(e instanceof Error ? e.message : "Could not remove this person.");
-                                  }
-                                }}
-                              >
+                              <DropdownMenuItem variant="destructive" onSelect={() => setRemoving(p)}>
                                 <Trash2 /> Remove {p.full_name}
                               </DropdownMenuItem>
                             </DropdownMenuContent>
@@ -255,34 +249,50 @@ export default function HomeScreen({
                       </CardAction>
                     </CardHeader>
                     <CardContent className="grid gap-4">
-                      {!studies.length && <p className="text-sm text-muted-foreground">No reports yet.</p>}
-                      {studies.map((study) => {
-                        const r = reports[study.id];
-                        const attention = r ? recentAttention(summariseTests(r.records).filter((t) => t.needsAttention)) : [];
+                      {!own.length && <p className="text-sm text-muted-foreground">No reports yet.</p>}
+                      {own.map((study) => {
+                        const l = loads[study.id];
+                        const tests = l?.state === "loaded" ? summariseTests(l.data.records) : null;
+                        const attention = tests ? recentAttention(tests) : [];
                         return (
                           <div key={study.id} className="grid gap-3 rounded-lg border p-4">
                             <div className="flex items-center justify-between gap-3">
                               <div className="min-w-0">
                                 <div className="truncate font-medium">{study.name}</div>
                                 <div className="text-xs text-muted-foreground">
+                                  {plural(study.report_count, "report")} ·{" "}
                                   {study.range_start && study.range_end && study.range_start !== study.range_end
                                     ? `${formatDate(study.range_start)} to ${formatDate(study.range_end)}`
                                     : formatDate(study.range_end || study.range_start)}
                                 </div>
                               </div>
-                              <Button variant="ghost" size="sm" asChild>
+                              <Button variant="outline" size="sm" asChild>
                                 <a href={`?study=${study.id}`}>
-                                  Open <ChevronRight />
+                                  View results <ChevronRight />
                                 </a>
                               </Button>
                             </div>
-                            {r ? <CountBar records={r} /> : <Skeleton className="h-6 w-full" />}
+                            {tests ? (
+                              <CountBar tests={tests} />
+                            ) : l?.state === "failed" ? (
+                              <p className="text-sm text-muted-foreground">
+                                Couldn&apos;t check these results.{" "}
+                                <button className="underline underline-offset-4" onClick={() => void load(study.id)}>
+                                  Try again
+                                </button>
+                              </p>
+                            ) : (
+                              <Skeleton className="h-8 w-full" aria-label="Checking these results" />
+                            )}
                             {attention.length > 0 && (
-                              <ul className="-mx-4 divide-y border-t">
-                                {attention.slice(0, 3).map((t) => (
-                                  <ResultRow key={t.name} test={t} base={`?study=${study.id}`} compact />
-                                ))}
-                              </ul>
+                              <div className="-mx-4 -mb-4 border-t">
+                                <p className="px-4 pt-3 text-xs font-medium text-muted-foreground">Most recent flags</p>
+                                <ul className="divide-y">
+                                  {attention.slice(0, 3).map((t) => (
+                                    <ResultRow key={t.name} test={t} base={`?study=${study.id}`} compact />
+                                  ))}
+                                </ul>
+                              </div>
                             )}
                           </div>
                         );
@@ -299,28 +309,35 @@ export default function HomeScreen({
                   <ul className="divide-y">
                     {recent.slice(0, 6).map(({ id, file, rows, who }) => (
                       <li key={id + file}>
-                        <a href={`?study=${id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-muted/50">
-                          <FileText className="size-4 shrink-0 text-muted-foreground" />
+                        <a
+                          href={`?study=${id}&report=${encodeURIComponent(file)}`}
+                          className="flex items-center gap-3 px-4 py-3 hover:bg-muted/50"
+                        >
+                          <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate text-sm font-medium">{rows[0]?.Lab_Name || file}</span>
+                            <span className="block truncate text-sm font-medium">
+                              {who} · {formatDate(rows[0]?.Test_Date)}
+                            </span>
                             <span className="block truncate text-xs text-muted-foreground">
-                              {who} · {formatDate(rows[0]?.Test_Date)} ·{" "}
                               {rows.filter((r) => ["high", "low", "critical"].includes(normalizeStatus(r.Status))).length} outside
-                              range
+                              range · {rows[0]?.Lab_Name || file}
                             </span>
                           </span>
+                          <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
                         </a>
                       </li>
                     ))}
                   </ul>
                 ) : (
-                  <p className="p-4 text-sm text-muted-foreground">Your reports will appear here.</p>
+                  <p className="p-4 text-sm text-muted-foreground">
+                    {studies.some((s) => loads[s.id]?.state !== "loaded") ? "Checking your reports..." : "Your reports will appear here."}
+                  </p>
                 )}
               </Card>
               <Card>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2 text-base">
-                    <UserPlus className="size-4" /> Add someone
+                    <UserPlus className="size-4" aria-hidden="true" /> Add someone
                   </CardTitle>
                   <CardDescription>
                     Keep a parent&apos;s, partner&apos;s or friend&apos;s reports here too. Each person gets their own
@@ -349,7 +366,7 @@ export default function HomeScreen({
                             {h.patient_name} · {h.lab_name} · {plural(h.total_records, "result")}
                           </span>
                         </span>
-                        <ChevronRight className="size-4 text-muted-foreground" />
+                        <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
                       </a>
                     </li>
                   ))}
@@ -359,6 +376,42 @@ export default function HomeScreen({
           )}
         </>
       )}
+      <AlertDialog open={removing !== null} onOpenChange={(o) => !o && !busy && setRemoving(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove {removing?.full_name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This deletes {removing?.full_name} and all of their{" "}
+              {plural(removing?.studies.reduce((n, s) => n + s.report_count, 0) ?? 0, "report")} and results. It cannot
+              be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={busy}
+              onClick={async (e) => {
+                e.preventDefault();
+                if (!removing) return;
+                setBusy(true);
+                try {
+                  await run(() => deleteProfile(removing.profile_id));
+                  setRemoving(null);
+                  reload();
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : `Could not remove ${removing.full_name}.`);
+                  setRemoving(null);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {busy ? "Removing..." : `Remove ${removing?.full_name}`}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <Disclaimer />
     </div>
   );

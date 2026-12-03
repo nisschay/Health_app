@@ -41,7 +41,7 @@ export default function TrendChart({ test }: { test: TestSummary }) {
         role="img"
         aria-label={`${test.name} over time. Every reading is listed in the table below.`}
       >
-        <ResponsiveContainer width="100%" height="100%">
+        <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 640, height: 288 }}>
           <ComposedChart
             data={readings}
             margin={{ top: 20, right: 20, bottom: 15, left: 0 }}

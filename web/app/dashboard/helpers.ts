@@ -101,7 +101,8 @@ export function splitAssistantResponseForSources(content: string): { body: strin
     return { body: "", sources: null };
   }
 
-  const sourcesHeaderMatch = /^(?:\*\*)?Sources:(?:\*\*)?/im.exec(normalized);
+  // "Sources:", "**Sources:**", "**Sources**" or a "## Sources" heading, at the start of a line.
+  const sourcesHeaderMatch = /^(?:#{1,6}[ \t]*)?(?:\*\*)?Sources(?::\*\*|\*\*:|:|\*\*[ \t]*$|[ \t]*$)/im.exec(normalized);
   if (!sourcesHeaderMatch || sourcesHeaderMatch.index < 0) {
     return { body: normalized, sources: null };
   }

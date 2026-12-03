@@ -17,7 +17,7 @@ export default function AllResults({ tests, base }: { tests: TestSummary[]; base
     ),
   ).sort((a, b) => b.attention - a.attention || a.category.localeCompare(b.category));
   return (
-    <section>
+    <section id="all-results" className="scroll-mt-20">
       <SectionHead title="All results" count={tests.length}>
         <div className="relative w-full sm:w-64">
           <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -42,13 +42,32 @@ export default function AllResults({ tests, base }: { tests: TestSummary[]; base
                   {g.tests.length} {g.tests.length === 1 ? "test" : "tests"}
                 </span>
                 <span className="ml-auto">
-                  {g.attention ? (
-                    <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">
-                      {g.attention} outside range
-                    </Badge>
-                  ) : (
-                    <span className="text-sm text-muted-foreground">All in range</span>
-                  )}
+                  {(() => {
+                    const critical = g.tests.filter((t) => t.latest.status === "critical").length;
+                    const inRange = g.tests.filter((t) => t.latest.status === "normal").length;
+                    if (g.attention)
+                      return (
+                        <Badge
+                          variant="outline"
+                          className={
+                            critical
+                              ? "border-red-300 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-300"
+                              : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300"
+                          }
+                        >
+                          {[critical && `${critical} critical`, g.attention - critical && `${g.attention - critical} outside range`]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </Badge>
+                      );
+                    return (
+                      <span className="text-sm text-muted-foreground">
+                        {inRange === g.tests.length
+                          ? "All in range"
+                          : `${inRange} in range · ${g.tests.length - inRange} no range to compare`}
+                      </span>
+                    );
+                  })()}
                 </span>
               </CollapsibleTrigger>
               <CollapsibleContent>

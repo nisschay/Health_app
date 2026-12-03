@@ -4,6 +4,16 @@ import { MoreHorizontal, Trash2, Pencil } from "lucide-react";
 import { deleteStudy, renameStudy } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -65,13 +75,14 @@ export default function StudyActions({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <Dialog open={dialog !== null} onOpenChange={(o) => !o && !busy && setDialog(null)}>
+      <Dialog open={dialog === "rename"} onOpenChange={(o) => !o && !busy && setDialog(null)}>
         <DialogContent>
-          {dialog === "rename" ? (
+          {dialog === "rename" && (
             <form
               className="grid gap-4"
               onSubmit={async (e) => {
                 e.preventDefault();
+                if (busy) return;
                 const next = name.trim();
                 if (!next || next === title) return setDialog(null);
                 setBusy(true);
@@ -90,7 +101,7 @@ export default function StudyActions({
                 <DialogTitle>Rename study</DialogTitle>
               </DialogHeader>
               <div className="grid gap-2">
-                <Label htmlFor="study-name">Name</Label>
+                <Label htmlFor="study-name">Study name</Label>
                 <Input id="study-name" value={name} maxLength={60} autoFocus required onChange={(e) => setName(e.target.value)} />
               </div>
               {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -103,43 +114,47 @@ export default function StudyActions({
                 </Button>
               </DialogFooter>
             </form>
-          ) : (
-            <>
-              <DialogHeader>
-                <DialogTitle>Delete {title}?</DialogTitle>
-                <DialogDescription>
-                  This removes this study, its {count} reports and all results in those reports. The person and their
-                  other studies stay. This cannot be undone.
-                </DialogDescription>
-              </DialogHeader>
-              {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-              <DialogFooter>
-                <Button variant="outline" autoFocus disabled={busy} onClick={() => setDialog(null)}>
-                  Cancel
-                </Button>
-                <Button
-                  variant="destructive"
-                  disabled={busy}
-                  onClick={async () => {
-                    setBusy(true);
-                    try {
-                      await run(() => deleteStudy(id));
-                      setDialog(null);
-                      await deleted();
-                    } catch (e) {
-                      setError(e instanceof Error ? e.message : "Could not delete study.");
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
-                >
-                  {busy ? "Deleting..." : "Delete study"}
-                </Button>
-              </DialogFooter>
-            </>
           )}
         </DialogContent>
       </Dialog>
+      <AlertDialog open={dialog === "delete"} onOpenChange={(o) => !o && !busy && setDialog(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {title}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This removes this study, its {count} reports and all results in those reports. The person and their other
+              studies stay. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={busy}
+              onClick={async (e) => {
+                e.preventDefault();
+                setBusy(true);
+                try {
+                  await run(() => deleteStudy(id));
+                  setDialog(null);
+                  await deleted();
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : "Could not delete the study. Check it is still there before trying again.");
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {busy ? "Deleting..." : "Delete study"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }

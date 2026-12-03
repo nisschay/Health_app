@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useAuth } from "@/lib/auth-context";
 import {
   fetchProfiles,
@@ -16,6 +16,7 @@ import {
 } from "@/lib/api";
 import { summariseTests, summariseStudy, doctorList } from "@/lib/results";
 import { formatDate } from "@/lib/format";
+import { parseMedicalDate } from "@/lib/medicalDate";
 import AppShell from "./AppShell";
 import HomeScreen from "./HomeScreen";
 import UploadScreen from "./UploadScreen";
@@ -46,16 +47,24 @@ export default function DashboardPage() {
   const [params, setParams] = useState(() => new URLSearchParams());
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [history, setHistory] = useState<AnalysisHistoryItem[]>([]);
-  const [analysis, setAnalysis] = useState<AnalysisResponse | null>(null);
+  // The loaded result remembers which page it belongs to, so a new page never shows the previous page's results.
+  const [loaded, setLoaded] = useState<{ target: string; data: AnalysisResponse } | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [retryKey, setRetryKey] = useState(0);
+  // After a navigation: where to scroll (a saved position on Back, or a #section) and whether to move focus to the new heading.
+  const after = useRef<{ scrollY?: number; hash?: string; focus?: boolean }>({});
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [loadingResult, setLoadingResult] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState("");
   const navigate = useCallback((url: string) => {
+    window.history.replaceState({ ...window.history.state, scrollY: window.scrollY }, "");
     window.history.pushState(null, "", url);
+    const hash = new URL(url, window.location.href).hash;
+    after.current = { hash: hash || undefined, focus: true };
     setParams(new URLSearchParams(window.location.search));
-    window.scrollTo(0, 0);
+    if (!hash) window.scrollTo(0, 0);
   }, []);
   useEffect(() => {
     const click = (event: MouseEvent) => {
@@ -75,8 +84,10 @@ export default function DashboardPage() {
       const url = new URL(link.href, location.href);
       if (url.origin !== location.origin || url.pathname !== "/dashboard")
         return;
+      // A link to a section of this same page: let the browser scroll to it.
+      if (url.search === location.search && url.hash) return;
       event.preventDefault();
-      navigate(url.pathname + url.search);
+      navigate(url.pathname + url.search + url.hash);
     };
     document.addEventListener("click", click);
     return () => document.removeEventListener("click", click);
@@ -85,7 +96,10 @@ export default function DashboardPage() {
     if (localStorage.getItem(ACTIVE_JOB_KEY))
       window.history.replaceState(null, "", "/dashboard?view=upload");
     setParams(new URLSearchParams(window.location.search));
-    const pop = () => setParams(new URLSearchParams(window.location.search));
+    const pop = (event: PopStateEvent) => {
+      after.current = { scrollY: (event.state as { scrollY?: number } | null)?.scrollY ?? 0 };
+      setParams(new URLSearchParams(window.location.search));
+    };
     window.addEventListener("popstate", pop);
     return () => window.removeEventListener("popstate", pop);
   }, []);
@@ -122,7 +136,8 @@ export default function DashboardPage() {
   }, [auth.user, auth.emailVerified, reload]);
   const study = params.get("study"),
     saved = params.get("analysis"),
-    view = params.get("view");
+    view = params.get("view"),
+    report = params.get("report");
   const target = study ? `study-${study}` : saved ? `history-${saved}` : "";
   const base = study
     ? `?study=${encodeURIComponent(study)}`
@@ -137,19 +152,22 @@ export default function DashboardPage() {
     )
       return;
     let active = true;
+    const loadingFor = study ? `study-${study}` : `history-${saved}`;
     setLoadingResult(true);
-    setAnalysis(null);
+    setLoadError("");
     void run(() =>
       study ? fetchStudyCombinedReport(study) : fetchReportById(Number(saved)),
     )
       .then((a) => {
-        if (active) setAnalysis(a);
+        if (active) setLoaded({ target: loadingFor, data: a });
       })
-      .catch(() => {
-        if (active) {
-          setNotice("That study could not be opened.");
-          navigate("/dashboard");
-        }
+      .catch((e) => {
+        if (active)
+          setLoadError(
+            e instanceof Error && e.message
+              ? e.message
+              : "These results could not be opened.",
+          );
       })
       .finally(() => {
         if (active) setLoadingResult(false);
@@ -157,7 +175,8 @@ export default function DashboardPage() {
     return () => {
       active = false;
     };
-  }, [auth.user, study, saved, view, run, navigate, auth.emailVerified]);
+  }, [auth.user, study, saved, view, run, auth.emailVerified, retryKey]);
+  const analysis = loaded && loaded.target === target ? loaded.data : null;
   const completed = useCallback(
     (j: ReportJob) => {
       void reload();
@@ -180,20 +199,52 @@ export default function DashboardPage() {
     run,
     completed,
   );
-  const tests = useMemo(
+  const allTests = useMemo(
     () => summariseTests(analysis?.records ?? []),
     [analysis],
   );
-  const selectedTest = tests.find((t) => t.name === params.get("test"));
+  const reportRecords = useMemo(
+    () =>
+      report && analysis
+        ? analysis.records.filter((r) => (r.Source_Filename || "Report") === report)
+        : null,
+    [analysis, report],
+  );
+  // One report: each of its tests as of that report's date, so "was X" still compares with the reading before it.
+  const tests = useMemo(() => {
+    if (!reportRecords || !analysis) return allTests;
+    const until = Math.max(...reportRecords.map((r) => parseMedicalDate(r.Test_Date)));
+    const names = new Set(reportRecords.map((r) => r.Test_Name || r.Original_Test_Name || "Unnamed test"));
+    return summariseTests(analysis.records.filter((r) => parseMedicalDate(r.Test_Date) <= until)).filter((t) =>
+      names.has(t.name),
+    );
+  }, [reportRecords, analysis, allTests]);
+  const selectedTest = allTests.find((t) => t.name === params.get("test"));
   const personGroup = summary?.profiles.find((p) =>
     p.studies.some((s) => s.id === study),
   );
   const studyInfo = personGroup?.studies.find((s) => s.id === study);
   const person =
     personGroup?.full_name || analysis?.patient_info.name || "Your";
-  const studyTitle =
+  const studyName =
     studyInfo?.name || `Report of ${formatDate(analysis?.patient_info.date)}`;
+  const reportTitle = reportRecords
+    ? `Lab report · ${formatDate(reportRecords[0]?.Test_Date)}`
+    : null;
+  const studyTitle = studyName;
   const stats = summariseStudy(tests);
+  // Once the new page has rendered: restore the scroll position on Back, scroll to a #section, and move focus to the heading.
+  useEffect(() => {
+    const a = after.current;
+    if (!a.hash && a.scrollY === undefined && !a.focus) return;
+    if ((study || saved) && !view && !analysis && !loadError) return;
+    after.current = {};
+    requestAnimationFrame(() => {
+      if (a.hash) document.getElementById(a.hash.slice(1))?.scrollIntoView();
+      else if (a.scrollY !== undefined) window.scrollTo(0, a.scrollY);
+      if (a.focus) document.querySelector<HTMLElement>("#main-content h1")?.focus({ preventScroll: true });
+    });
+  }, [params, analysis, summary, loadError, study, saved, view]);
   useEffect(() => {
     if (analysis && params.has("test") && !selectedTest) {
       setNotice("That test is not in this study.");
@@ -261,52 +312,73 @@ export default function DashboardPage() {
   const who = personGroup
     ? `${person} · ${personGroup.relationship === "self" ? "You" : relationshipLabel(personGroup.relationship)}`
     : person;
-  const crumb = (href: string, label: string) => (
-    <a href={href} className="text-muted-foreground hover:text-foreground">
+  const personHref = personGroup ? `/dashboard#person-${personGroup.profile_id}` : "/dashboard";
+  const crumb = (href: string, label: string, className = "") => (
+    <a href={href} className={`truncate text-muted-foreground hover:text-foreground ${className}`}>
       {label}
     </a>
   );
+  const sep = (className = "") => (
+    <span aria-hidden="true" className={`text-muted-foreground ${className}`}>
+      /
+    </span>
+  );
+  const pageLabel = selectedTest?.name || reportTitle || studyTitle;
   const title =
     view === "upload" ? (
       <span className="font-medium">Add reports</span>
     ) : view === "account" ? (
       <span className="font-medium">Account and data</span>
     ) : target ? (
-      <span className="flex min-w-0 items-center gap-1.5">
-        {crumb("/dashboard", who)}
-        <span className="text-muted-foreground">/</span>
-        {selectedTest ? (
-          <>
-            {crumb(`/dashboard${base}`, studyTitle)}
-            <span className="text-muted-foreground">/</span>
-            <span className="truncate font-medium">{selectedTest.name}</span>
-          </>
-        ) : (
-          <span className="truncate font-medium">{studyTitle}</span>
-        )}
-      </span>
+      <nav aria-label="Breadcrumb">
+        <ol className="flex min-w-0 items-center gap-1.5">
+          <li className="hidden min-w-0 sm:flex sm:items-center sm:gap-1.5">
+            {crumb(personHref, who)}
+            {sep()}
+          </li>
+          {(selectedTest || reportTitle) && (
+            <li className="flex min-w-0 items-center gap-1.5">
+              {crumb(`/dashboard${base}`, studyTitle, "max-w-32 sm:max-w-none")}
+              {sep()}
+            </li>
+          )}
+          <li className="min-w-0 truncate font-medium" aria-current="page">
+            {pageLabel}
+          </li>
+        </ol>
+      </nav>
     ) : (
       <span className="font-medium">Home</span>
     );
+  const addHref = `?view=upload&study=${study}&profile=${personGroup?.profile_id || ""}`;
   const actions =
     target && analysis && !selectedTest ? (
       <>
         {study && (
           <Button size="sm" asChild className="hidden sm:inline-flex">
-            <a href={`?view=upload&study=${study}&profile=${personGroup?.profile_id || ""}`}>
+            <a href={addHref}>
               <Upload /> Add reports
             </a>
           </Button>
         )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button size="sm" variant="outline" disabled={exporting}>
-              {exporting ? "Preparing..." : "For the doctor"} <ChevronDown />
+            <Button size="sm" variant="outline" disabled={exporting} className="max-sm:size-9 max-sm:px-0" aria-label="Export and add">
+              <FileDown className="sm:hidden" />
+              <span className="hidden sm:inline">{exporting ? "Preparing..." : "Export"}</span>
+              <ChevronDown className="hidden sm:block" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent align="end" className="w-64">
+            {study && (
+              <DropdownMenuItem asChild className="sm:hidden">
+                <a href={addHref}>
+                  <Upload /> Add reports for {person.split(" ")[0]}
+                </a>
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem onSelect={() => void download("pdf")}>
-              <FileDown /> PDF summary
+              <FileDown /> Download summary (PDF)
             </DropdownMenuItem>
             <DropdownMenuItem
               onSelect={async () => {
@@ -314,16 +386,16 @@ export default function DashboardPage() {
                   await navigator.clipboard.writeText(
                     `${person}\n${studyTitle}\n${formatDate(stats.latestReportDate)}\n${doctorList(tests).join("\n")}`,
                   );
-                  setNotice("Doctor notes copied");
+                  setNotice("Flagged results copied");
                 } catch {
-                  setExportError("Could not copy the doctor notes. Please try again.");
+                  setExportError("Could not copy the flagged results. Please try again.");
                 }
               }}
             >
-              <ClipboardCopy /> Copy notes
+              <ClipboardCopy /> Copy flagged results
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => void download("excel")}>
-              <FileSpreadsheet /> Excel sheet of every result
+              <FileSpreadsheet /> Download every result (Excel)
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -344,6 +416,14 @@ export default function DashboardPage() {
         )}
       </>
     ) : null;
+  const heading = (text: string, sub: string) => (
+    <div>
+      <h1 tabIndex={-1} className="text-2xl font-semibold tracking-tight outline-none md:text-3xl">
+        {text}
+      </h1>
+      <p className="mt-1 text-sm text-muted-foreground md:text-base">{sub}</p>
+    </div>
+  );
   return (
     <AppShell
       name={userName}
@@ -366,7 +446,7 @@ export default function DashboardPage() {
           </Alert>
         )}
         {upload.busy && view !== "upload" && (
-          <Alert>
+          <Alert role="status">
             <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
               Reading reports. {upload.job?.progress.processed ?? 0} finished.
               <Button variant="link" size="sm" asChild className="px-0">
@@ -380,29 +460,64 @@ export default function DashboardPage() {
         ) : view === "account" ? (
           <AccountScreen runWithTokenRetry={run} onAccountDeleted={() => window.location.assign("/login")} />
         ) : target ? (
-          loadingResult || !analysis ? (
+          loadError ? (
+            <div className="grid max-w-xl gap-4">
+              {heading("These results could not be opened", loadError)}
+              <div className="flex gap-2">
+                <Button onClick={() => setRetryKey((k) => k + 1)}>Try again</Button>
+                <Button variant="outline" asChild>
+                  <a href="/dashboard">Back to home</a>
+                </Button>
+              </div>
+            </div>
+          ) : loadingResult || !analysis ? (
             <LoadingCards />
           ) : (
             <div className="grid gap-6">
-              <div>
-                <h1 className="text-3xl font-semibold tracking-tight">{selectedTest?.name || studyTitle}</h1>
-                <p className="mt-1 text-muted-foreground">
-                  {selectedTest
-                    ? `${selectedTest.category}${selectedTest.printedNames.length ? ` · Printed as ${selectedTest.printedNames.join(", ")}` : ""}`
-                    : `${who} · ${reportCount} reports · ${stats.earliestReportDate && stats.earliestReportDate !== stats.latestReportDate ? `${formatDate(stats.earliestReportDate)} to ` : ""}${formatDate(stats.latestReportDate)}${studyInfo?.consistent_lab_name ? ` · ${studyInfo.consistent_lab_name}` : ""}`}
-                </p>
-              </div>
+              {selectedTest
+                ? heading(
+                    selectedTest.name,
+                    `${who} · ${selectedTest.category}${selectedTest.printedNames.length ? ` · On the report as ${selectedTest.printedNames.join(", ")}` : ""}`,
+                  )
+                : reportRecords
+                  ? heading(
+                      reportTitle!,
+                      `${who} · ${[reportRecords[0]?.Lab_Name, report].filter(Boolean).join(" · ")}`,
+                    )
+                  : heading(
+                      studyTitle,
+                      `${who} · ${reportCount} reports · ${stats.earliestReportDate && stats.earliestReportDate !== stats.latestReportDate ? `${formatDate(stats.earliestReportDate)} to ` : ""}${formatDate(stats.latestReportDate)}${studyInfo?.consistent_lab_name ? ` · ${studyInfo.consistent_lab_name}` : ""}`,
+                    )}
+              {reportRecords && (
+                <Alert role="status">
+                  <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+                    Showing only the results from this report.
+                    <Button variant="outline" size="sm" asChild>
+                      <a href={`/dashboard${base}`}>Show all of {studyTitle}</a>
+                    </Button>
+                  </AlertDescription>
+                </Alert>
+              )}
               {selectedTest ? (
                 <div className="grid gap-6">
-                  <AssistantPanel key={target + selectedTest.name} person={person} target={target} test={selectedTest.name} run={run} />
                   <TestScreen test={selectedTest} />
+                  <AssistantPanel
+                    key={target + selectedTest.name}
+                    person={person}
+                    scope={studyTitle}
+                    target={target}
+                    test={selectedTest.name}
+                    run={run}
+                  />
                 </div>
               ) : (
                 <ResultsScreen
+                  key={target + (report ?? "")}
+                  summaryLabel={reportRecords ? "Results in this report" : undefined}
                   analysis={analysis}
                   tests={tests}
                   base={base}
-                  ask={<AssistantPanel key={target} person={person} target={target} run={run} />}
+                  ask={<AssistantPanel key={target} person={person} scope={studyTitle} target={target} run={run} />}
                 />
               )}
               <Disclaimer />

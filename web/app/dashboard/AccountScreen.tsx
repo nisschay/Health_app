@@ -64,7 +64,7 @@ export default function AccountScreen({
       setError(
         err instanceof Error
           ? err.message
-          : "Could not delete your data. Nothing was removed.",
+          : "We could not confirm the deletion. Reload this page to see what is still there, then try again.",
       );
       setBusy(null);
     }
@@ -126,6 +126,7 @@ export default function AccountScreen({
               <div className="flex flex-wrap gap-2">
                 <Input
                   id="confirm-delete"
+                  autoFocus
                   className="w-40"
                   value={typed}
                   onChange={(e) => setTyped(e.target.value)}

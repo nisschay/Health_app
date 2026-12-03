@@ -78,6 +78,10 @@ export default function UploadScreen({
   const [profiles, setProfiles] = useState<ProfileItem[]>([]);
   const [person, setPerson] = useState(params.get("profile") || "");
   const [studies, setStudies] = useState<StudySummary[]>([]);
+  // Whose studies are in `studies`. Until it matches `person`, no study can be chosen or uploaded to.
+  const [studiesFor, setStudiesFor] = useState("");
+  // With both the person and the study given in the link, steps 1 and 2 fold into one line with a Change button.
+  const [editing, setEditing] = useState(!(params.get("profile") && params.get("study")));
   const [study, setStudy] = useState(params.get("study") || "");
   const [newPerson, setNewPerson] = useState(params.has("newPerson"));
   const [name, setName] = useState("");
@@ -107,6 +111,7 @@ export default function UploadScreen({
       .then((s) => {
         if (!active) return;
         setStudies(s);
+        setStudiesFor(person);
         setStudy(
           s.some((x) => x.id === params.get("study"))
             ? params.get("study")!
@@ -121,6 +126,19 @@ export default function UploadScreen({
     };
   }, [person, run, params]);
   const selected = profiles.find((p) => p.id === person);
+  const studiesReady = !!person && studiesFor === person;
+  useEffect(() => {
+    if (studiesReady && !editing && !studies.some((x) => x.id === study)) setEditing(true);
+  }, [studiesReady, editing, studies, study]);
+  function choosePerson(id: string) {
+    setNewPerson(false);
+    if (id === person) return;
+    setPerson(id);
+    setStudies([]);
+    setStudiesFor("");
+    setStudy("");
+    setStudyName("");
+  }
   const suggested = `${selected?.full_name.split(" ")[0] || "My"}'s reports ${new Date().getFullYear()}`;
   function addFiles(incoming: File[]) {
     const next = [...files];
@@ -130,21 +148,35 @@ export default function UploadScreen({
         errors.push(`${f.name} is not a PDF, so it was left out.`);
         continue;
       }
-      if (
-        f.size > 10 * 1024 * 1024 ||
-        next.length >= 20 ||
-        next.reduce((n, x) => n + x.size, 0) + f.size > 25 * 1024 * 1024
-      ) {
-        errors.push(`${f.name} exceeds the file limits, so it was left out.`);
+      const limit =
+        f.size > 10 * 1024 * 1024
+          ? "is larger than 10 MB"
+          : next.length >= 20
+            ? "would make more than 20 files"
+            : next.reduce((n, x) => n + x.size, 0) + f.size > 25 * 1024 * 1024
+              ? "would take the total over 25 MB"
+              : "";
+      if (limit) {
+        errors.push(`${f.name} ${limit}, so it was left out.`);
         continue;
       }
-      if (!next.some((x) => x.name === f.name)) next.push(f);
+      if (next.some((x) => x.name === f.name)) {
+        errors.push(`${f.name} is already in the list.`);
+        continue;
+      }
+      next.push(f);
     }
     setFiles(next);
     setError(errors.join(" "));
   }
   async function submit() {
-    if (pending || upload.busy) return;
+    if (pending || upload.busy || missing) return;
+    // The study must belong to the person on screen; never upload into a study left over from another person.
+    if (study && !(studiesReady && studies.some((x) => x.id === study))) {
+      setError("Choose the study again: the list changed.");
+      setStudy("");
+      return;
+    }
     setPending(true);
     setError("");
     try {
@@ -177,7 +209,11 @@ export default function UploadScreen({
   }
   const missing = !person
     ? "Choose who these reports are for"
-    : !files.length && !(uploadMode === "append" && existingDataFile)
+    : newPerson
+      ? "Finish adding the new person first"
+      : !studiesReady
+        ? "Loading this person's studies..."
+        : !files.length && !(uploadMode === "append" && existingDataFile)
       ? "Choose at least one PDF or spreadsheet"
       : !consent
         ? "Confirm that you have permission to upload these reports"
@@ -196,7 +232,12 @@ export default function UploadScreen({
       <div>
         <h1 className="text-3xl font-semibold tracking-tight">
           {finished
-            ? `${Object.values(j.progress.files).filter((f) => f.step === "done").length} reports added`
+            ? (() => {
+                const all = Object.values(j.progress.files);
+                const added = all.filter((f) => f.step === "done").length;
+                const skipped = all.filter((f) => f.step === "failed").length;
+                return `${added} ${added === 1 ? "report" : "reports"} added${skipped ? ` · ${skipped} skipped` : ""}`;
+              })()
             : upload.busy
               ? `Reading ${j?.progress.total ?? files.length} reports`
               : upload.error
@@ -216,7 +257,10 @@ export default function UploadScreen({
         </Alert>
       )}
       {upload.busy || finished ? (
-        <Card aria-live="polite">
+        <Card>
+          <p className="sr-only" role="status">
+            {finished ? "Finished reading the reports." : `${j?.progress.processed ?? 0} of ${j?.progress.total ?? files.length} reports read.`}
+          </p>
           {!finished && (
             <CardHeader>
               <CardTitle>
@@ -227,8 +271,10 @@ export default function UploadScreen({
                   ? j.progress.eta_seconds < 60
                     ? "Less than a minute left."
                     : `About ${Math.ceil(j.progress.eta_seconds / 60)} minutes left.`
-                  : "Starting..."}{" "}
-                You can close this page or lock your phone. We keep reading and save the results to your account.
+                  : j
+                    ? "Starting..."
+                    : "Uploading your files. Keep this page open until they are sent."}{" "}
+                {j && "Your files are with us now: you can close this page or lock your phone, and the results will be saved to your account."}
               </CardDescription>
               <Progress className="mt-2" value={((j?.progress.processed ?? 0) / (j?.progress.total || files.length || 1)) * 100} />
             </CardHeader>
@@ -259,6 +305,14 @@ export default function UploadScreen({
                 </li>
               ))}
             </ul>
+            {!!j?.progress.warnings?.length && (
+              <div className="mt-4 grid gap-1 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                <h2 className="font-medium">Check these</h2>
+                {j.progress.warnings.map((w) => (
+                  <p key={w}>{skipReason(w)}</p>
+                ))}
+              </div>
+            )}
             {!!j?.progress.notes?.length && (
               <div className="mt-4 grid gap-1 text-sm">
                 <h2 className="font-medium">Notes about these reports</h2>
@@ -278,6 +332,9 @@ export default function UploadScreen({
                 onClick={() => {
                   upload.clear();
                   setFiles([]);
+                  setExistingDataFile(null);
+                  setUploadMode("new");
+                  setConsent(false);
                 }}
               >
                 Add other files
@@ -293,24 +350,43 @@ export default function UploadScreen({
               void submit();
             }}
           >
+            {!editing && studiesReady && selected ? (
+              <section className="flex flex-wrap items-center justify-between gap-3 p-6">
+                <div className="min-w-0">
+                  <p className="text-sm text-muted-foreground">Adding to</p>
+                  <p className="font-medium">
+                    {selected.full_name} · {studies.find((x) => x.id === study)?.name ?? "a new study"}
+                  </p>
+                </div>
+                <Button type="button" variant="outline" size="sm" onClick={() => setEditing(true)}>
+                  Change
+                </Button>
+              </section>
+            ) : (
+            <>
             <Step n={1} title="Who are these reports for?">
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {profiles.map((p) => (
                   <Choice
                     key={p.id}
                     selected={person === p.id}
-                    onClick={() => {
-                      setPerson(p.id);
-                      setStudy("");
-                      setStudyName("");
-                      setNewPerson(false);
-                    }}
+                    onClick={() => choosePerson(p.id)}
                   >
                     <span className="font-medium">{p.full_name}</span>
                     <span className="text-xs text-muted-foreground capitalize">{p.relationship === "self" ? "You" : p.relationship}</span>
                   </Choice>
                 ))}
-                <Choice dashed selected={newPerson} onClick={() => setNewPerson(true)}>
+                <Choice
+                  dashed
+                  selected={newPerson}
+                  onClick={() => {
+                    setNewPerson(true);
+                    setPerson("");
+                    setStudies([]);
+                    setStudiesFor("");
+                    setStudy("");
+                  }}
+                >
                   + Someone new
                 </Choice>
               </div>
@@ -360,8 +436,7 @@ export default function UploadScreen({
                             }),
                           );
                           setProfiles((prev) => [...prev, p]);
-                          setPerson(p.id);
-                          setNewPerson(false);
+                          choosePerson(p.id);
                           reload();
                         } catch (e) {
                           setError(e instanceof Error ? e.message : "Could not add person.");
@@ -386,6 +461,8 @@ export default function UploadScreen({
             >
               {!person ? (
                 <p className="text-sm text-muted-foreground">Choose a person first.</p>
+              ) : !studiesReady ? (
+                <p className="text-sm text-muted-foreground">Loading {selected?.full_name.split(" ")[0]}&apos;s studies...</p>
               ) : (
                 <>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -420,7 +497,9 @@ export default function UploadScreen({
                 </>
               )}
             </Step>
-            <Step n={3} title="Choose the PDF files" description="Up to 20 files · 10 MB each · 25 MB in total">
+            </>
+            )}
+            <Step n={editing ? 3 : 1} title="Choose the PDF files" description="Up to 20 files · 10 MB each · 25 MB in total">
               <label
                 className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed p-8 text-center transition-colors hover:bg-muted/40 focus-within:ring-2 focus-within:ring-ring"
                 onDragOver={(e) => e.preventDefault()}
@@ -445,8 +524,28 @@ export default function UploadScreen({
                   }}
                 />
               </label>
-              {files.length > 0 && (
+              {(files.length > 0 || existingDataFile) && (
                 <ul className="divide-y rounded-lg border">
+                  {existingDataFile && (
+                    <li className="flex items-center gap-3 px-4 py-2">
+                      <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      <span className="min-w-0 flex-1 truncate text-sm">
+                        {existingDataFile.name} <span className="text-muted-foreground">· spreadsheet</span>
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        type="button"
+                        aria-label={`Remove ${existingDataFile.name}`}
+                        onClick={() => {
+                          setExistingDataFile(null);
+                          setUploadMode("new");
+                        }}
+                      >
+                        <X />
+                      </Button>
+                    </li>
+                  )}
                   {files.map((f) => (
                     <li className="flex items-center gap-3 px-4 py-2" key={f.name}>
                       <FileText className="size-4 shrink-0 text-muted-foreground" />

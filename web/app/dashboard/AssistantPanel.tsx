@@ -7,18 +7,31 @@ import { chatTarget, createChatMessageId, splitAssistantResponseForSources } fro
 import { Loader2, MessageCircle, RotateCcw, Send, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 /** "Ask about these results": a prompt on the page that opens a chat panel from the side. */
+/** Markdown styling for answers: clear headings and lists, tables that scroll sideways instead of squashing. */
+const answerComponents = {
+  table: (props: React.ComponentProps<"table">) => (
+    <div className="my-2 max-w-full overflow-x-auto rounded-md border">
+      <table className="w-max min-w-full text-left text-xs [overflow-wrap:normal]" {...props} />
+    </div>
+  ),
+  th: (props: React.ComponentProps<"th">) => <th className="max-w-48 min-w-24 border-b bg-muted px-2 py-1.5 align-bottom font-medium" {...props} />,
+  td: (props: React.ComponentProps<"td">) => <td className="max-w-48 min-w-24 border-b px-2 py-1.5 align-top" {...props} />,
+};
+
 export default function AssistantPanel({
   person,
+  scope,
   target,
   test,
   run,
 }: {
   person: string;
+  scope: string;
   target: string;
   test?: string;
   run: <T>(f: () => Promise<T>) => Promise<T>;
@@ -30,6 +43,7 @@ export default function AssistantPanel({
   const [open, setOpen] = useState(false);
   const session = useRef(createChatMessageId("session"));
   const lock = useRef(false);
+  const lastAnswer = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const first = person.split(" ")[0];
   const suggestions = [
@@ -37,8 +51,10 @@ export default function AssistantPanel({
     "What changed since the last report?",
     "What should I ask the doctor?",
   ];
+  // A new answer opens at its first line, not its last; while waiting, keep the "reading" line in view.
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "nearest" });
+    if (busy) end.current?.scrollIntoView({ block: "nearest" });
+    else lastAnswer.current?.scrollIntoView({ block: "start" });
   }, [history, busy]);
   async function send(q: string) {
     const to = chatTarget(target);
@@ -63,32 +79,32 @@ export default function AssistantPanel({
     }
   }
   return (
-    <>
+    <Sheet open={open} onOpenChange={setOpen}>
       <Card>
         <CardContent className="grid gap-3">
-          <button
-            onClick={() => setOpen(true)}
-            className="flex h-10 items-center gap-2 rounded-md border bg-muted/40 px-3 text-left text-sm text-muted-foreground transition-colors hover:bg-muted"
-          >
-            <MessageCircle className="size-4" />
-            {test ? `Ask about ${test}` : `Ask about ${first}'s results`}
-          </button>
-          <div className="flex flex-wrap gap-2">
+          <SheetTrigger asChild>
+            <button className="flex h-11 items-center gap-2 rounded-md border border-input bg-muted/40 px-3 text-left text-sm text-muted-foreground transition-colors hover:bg-muted">
+              <MessageCircle className="size-4" aria-hidden="true" />
+              {test ? `Ask about ${test}` : `Ask about ${first}'s results`}
+            </button>
+          </SheetTrigger>
+          <div className="hidden flex-wrap gap-2 sm:flex">
             {suggestions.map((q) => (
-              <Button key={q} variant="outline" size="sm" className="rounded-full" onClick={() => void send(q)}>
+              <Button key={q} variant="outline" size="sm" className="rounded-full" disabled={busy} onClick={() => void send(q)}>
                 {q}
               </Button>
             ))}
           </div>
         </CardContent>
       </Card>
-      <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent className="flex w-full flex-col gap-0 sm:max-w-md">
+        <SheetContent className="flex h-dvh w-full flex-col gap-0 sm:max-w-lg">
           <SheetHeader className="border-b">
-            <SheetTitle>Ask about {first}&apos;s results</SheetTitle>
-            <SheetDescription>Answers use only these reports and can be wrong. Not medical advice.</SheetDescription>
+            <SheetTitle>{test ? `Ask about ${test}` : `Ask about ${first}'s results`}</SheetTitle>
+            <SheetDescription>
+              Uses {first}&apos;s reports in {scope}. Answers can be wrong and are not medical advice.
+            </SheetDescription>
           </SheetHeader>
-          <div className="flex-1 space-y-4 overflow-y-auto p-4" role="log" aria-live="polite">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4" role="log" aria-live="polite">
             {!history.length && (
               <div className="grid gap-2">
                 {suggestions.map((q) => (
@@ -104,12 +120,21 @@ export default function AssistantPanel({
               return (
                 <div
                   key={i}
+                  ref={m.role === "assistant" && i === history.length - 1 ? lastAnswer : undefined}
                   className={cn(
-                    "max-w-[90%] rounded-lg px-3 py-2 text-sm [&_li]:ml-4 [&_ol]:list-decimal [&_p+p]:mt-2 [&_ul]:list-disc",
-                    m.role === "user" ? "ml-auto bg-primary text-primary-foreground" : "bg-muted",
+                    "scroll-mt-4 text-sm [overflow-wrap:anywhere]",
+                    m.role === "user"
+                      ? "ml-auto max-w-[85%] rounded-lg bg-primary px-3 py-2 whitespace-pre-wrap text-primary-foreground"
+                      : "rounded-lg border bg-card p-3 leading-relaxed [&_h1]:mt-3 [&_h1]:font-semibold [&_h2]:mt-3 [&_h2]:font-semibold [&_h3]:mt-3 [&_h3]:font-semibold [&_li]:mt-1 [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:mt-2 [&_p:first-child]:mt-0 [&_strong]:font-semibold [&_ul]:ml-5 [&_ul]:list-disc",
                   )}
                 >
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{parsed.body}</ReactMarkdown>
+                  {m.role === "user" ? (
+                    m.content
+                  ) : (
+                    <ReactMarkdown remarkPlugins={[remarkGfm]} components={answerComponents}>
+                      {parsed.body}
+                    </ReactMarkdown>
+                  )}
                   {parsed.sources && (
                     <div className="mt-2 border-t pt-2 text-xs text-muted-foreground">
                       <ReactMarkdown>{parsed.sources}</ReactMarkdown>
@@ -186,7 +211,6 @@ export default function AssistantPanel({
             )}
           </form>
         </SheetContent>
-      </Sheet>
-    </>
+    </Sheet>
   );
 }

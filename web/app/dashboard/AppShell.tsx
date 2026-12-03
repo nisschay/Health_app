@@ -38,7 +38,19 @@ import {
   SidebarProvider,
   SidebarRail,
   SidebarTrigger,
+  useSidebar,
 } from "@/components/ui/sidebar";
+import { useEffect } from "react";
+
+/** On phones the sidebar is a drawer: close it once a link in it has changed the page. */
+function CloseDrawerOnNavigate({ params }: { params: URLSearchParams }) {
+  const { setOpenMobile } = useSidebar();
+  const key = params.toString();
+  useEffect(() => {
+    setOpenMobile(false);
+  }, [key, setOpenMobile]);
+  return null;
+}
 
 /** The app frame: a sidebar with the people you look after, and a header for the current page. */
 export default function AppShell({
@@ -65,6 +77,13 @@ export default function AppShell({
   const home = !study && !view && !params.get("analysis");
   return (
     <SidebarProvider>
+      <a
+        href="#main-content"
+        className="sr-only z-50 rounded-md bg-background px-3 py-2 text-sm shadow focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+      >
+        Skip to content
+      </a>
+      <CloseDrawerOnNavigate params={params} />
       <Sidebar>
         <SidebarHeader>
           <SidebarMenu>
@@ -111,10 +130,13 @@ export default function AppShell({
             <SidebarGroupContent>
               <SidebarMenu>
                 {summary?.profiles.map((p) => {
-                  const first = p.studies.find((s) => s.report_count > 0) ?? p.studies[0];
-                  const href = first
-                    ? `/dashboard?study=${first.id}`
-                    : `/dashboard?view=upload&profile=${p.profile_id}`;
+                  const withReports = p.studies.filter((s) => s.report_count > 0);
+                  const href =
+                    withReports.length === 1
+                      ? `/dashboard?study=${withReports[0]!.id}`
+                      : withReports.length
+                        ? `/dashboard#person-${p.profile_id}`
+                        : `/dashboard?view=upload&profile=${p.profile_id}`;
                   return (
                     <SidebarMenuItem key={p.profile_id}>
                       <SidebarMenuButton
@@ -202,11 +224,13 @@ export default function AppShell({
       <SidebarInset>
         <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/80">
           <SidebarTrigger className="-ml-1" />
-          <Separator orientation="vertical" className="mr-1 data-[orientation=vertical]:h-4" />
+          <Separator orientation="vertical" className="mr-1 self-center data-[orientation=vertical]:h-4" />
           <div className="min-w-0 flex-1 truncate text-sm">{title}</div>
           {actions && <div className="flex items-center gap-2">{actions}</div>}
         </header>
-        <div className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-8">{children}</div>
+        <div id="main-content" className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-8">
+          {children}
+        </div>
       </SidebarInset>
     </SidebarProvider>
   );

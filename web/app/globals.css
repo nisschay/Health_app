@@ -130,3 +130,15 @@
     @apply font-sans;
     }
 }
+/* Phones and tablets: every control is at least 44px to tap (WCAG 2.5.5, Apple HIG). */
+@media (pointer: coarse) {
+  [data-slot="button"],
+  [data-slot="sidebar-menu-button"],
+  [data-slot="dropdown-menu-item"],
+  [data-slot="select-trigger"] {
+    min-height: 2.75rem;
+  }
+  [data-slot="button"]:has(> svg:only-child) {
+    min-width: 2.75rem;
+  }
+}

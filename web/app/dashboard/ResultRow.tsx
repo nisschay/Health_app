@@ -53,19 +53,20 @@ function Spark({ t }: { t: TestSummary }) {
   }));
   const k = tone(r.status);
   return (
-    <svg viewBox="0 0 160 26" className="h-6 w-full" role="img" aria-label={`Trend of ${readings.length} readings against the lab range`}>
+    <svg viewBox="0 0 160 26" preserveAspectRatio="none" className="h-6 w-full" role="img" aria-label={`Trend of ${readings.length} readings against the lab range`}>
       <rect
         x="0"
         width="160"
         y={r.high === null ? 0 : y(hi)}
         height={Math.max(1, (r.low === null ? 26 : y(lo)) - (r.high === null ? 0 : y(hi)))}
         rx="2"
-        className="fill-emerald-500/15"
+        className="fill-emerald-500/25"
       />
       <polyline
         points={pts.map((p) => `${p.x},${p.y}`).join(" ")}
         className="fill-none stroke-foreground/50"
         strokeWidth="1.5"
+        vectorEffect="non-scaling-stroke"
         strokeLinejoin="round"
       />
       {pts.map((p, i) => (
@@ -79,8 +80,8 @@ function Spark({ t }: { t: TestSummary }) {
               ? k === "critical"
                 ? "fill-red-500"
                 : k === "ok"
-                  ? "fill-emerald-500"
-                  : "fill-amber-500"
+                  ? "fill-emerald-600"
+                  : "fill-amber-600"
               : "fill-foreground/50"
           }
         />
@@ -97,7 +98,7 @@ export function RangeViz({ t }: { t: TestSummary }) {
   const caption = !numeric
     ? `Lab expects ${r.rangeText}`
     : hasRange
-      ? `Range ${r.rangeText}`
+      ? `Lab's range ${r.rangeText}`
       : "No range on the report";
   if (!numeric || !hasRange)
     return <span className="text-xs text-muted-foreground">{caption}</span>;
@@ -108,9 +109,9 @@ export function RangeViz({ t }: { t: TestSummary }) {
         <Spark t={t} />
       ) : (
         <span className="relative block h-6" role="img" aria-label={`${r.valueText} against ${caption}`}>
-          <span className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-muted" />
+          <span className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-muted-foreground/20" />
           <span
-            className="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-emerald-500/30"
+            className="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-emerald-600/60 dark:bg-emerald-500/50"
             style={{ left: `${bandLeft}%`, width: `${bandRight - bandLeft}%` }}
           />
           <span
@@ -127,6 +128,16 @@ export function RangeViz({ t }: { t: TestSummary }) {
   );
 }
 
+/** The previous reading, only when it can honestly be compared with the latest (same kind of value, same unit). */
+export function comparablePrevious(t: TestSummary) {
+  const r = t.latest,
+    p = t.previous;
+  if (!p) return null;
+  const bothNumbers = p.value !== null && r.value !== null && p.unit === r.unit;
+  const bothText = p.value === null && r.value === null;
+  return bothNumbers || bothText ? p : null;
+}
+
 export default function ResultRow({
   test: t,
   base,
@@ -138,37 +149,44 @@ export default function ResultRow({
 }) {
   const r = t.latest;
   const numeric = r.value !== null;
+  const prev = comparablePrevious(t);
+  const history =
+    t.readings.length > 2
+      ? `${t.readings.length} readings`
+      : prev
+        ? `Was ${prev.valueText} on ${formatDate(prev.date, { year: false })}`
+        : t.previous
+          ? "Earlier reading not comparable"
+          : "First reading";
   return (
-    <li>
+    <li className="@container">
       <a
         href={`${base}&test=${encodeURIComponent(t.name)}`}
-        className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 px-4 py-3 transition-colors hover:bg-muted/50 md:grid-cols-[minmax(0,1.4fr)_7rem_7.5rem_minmax(0,1fr)_8rem_1rem] md:px-6"
+        className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-4 py-3 transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none @3xl:grid-cols-[minmax(0,1.4fr)_7rem_8.5rem_minmax(0,1fr)_8rem_1rem] @3xl:gap-x-4 @3xl:px-6"
       >
         <span className="min-w-0">
           <span className="block truncate font-medium">{t.name}</span>
-          {!compact && <span className="block truncate text-xs text-muted-foreground">{t.category}</span>}
+          {!compact && <span className="hidden truncate text-xs text-muted-foreground @3xl:block">{t.category}</span>}
         </span>
         <span className={cn("text-right tabular-nums", numeric ? "text-base font-semibold" : "text-sm")}>
           {r.valueText}
           <span className="ml-1 text-xs font-normal text-muted-foreground">{r.unit}</span>
         </span>
-        <span className="md:justify-self-start">
-          <StatusChip status={r.status} negative={r.negative || (!numeric && r.status === "normal")} />
-        </span>
-        <span className="col-span-2 md:col-span-1">
-          <RangeViz t={t} />
-        </span>
-        <span className="hidden text-sm md:block">
-          {formatDate(r.date)}
-          <span className="block text-xs text-muted-foreground">
-            {t.readings.length > 2
-              ? `${t.readings.length} readings`
-              : t.previous
-                ? `Was ${t.previous.valueText} on ${formatDate(t.previous.date, { year: false })}`
-                : "First reading"}
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 @3xl:block">
+          <StatusChip status={r.status} numeric={numeric} valueText={r.valueText} negative={r.negative || (!numeric && r.status === "normal")} />
+          <span className="text-xs text-muted-foreground @3xl:hidden">
+            {formatDate(r.date)} · {numeric && (r.low !== null || r.high !== null) ? `Lab's range ${r.rangeText}` : history}
           </span>
         </span>
-        <ChevronRight className="hidden size-4 text-muted-foreground md:block" />
+        <ChevronRight className="size-4 justify-self-end text-muted-foreground @3xl:hidden" aria-hidden="true" />
+        <span className="hidden @3xl:block">
+          <RangeViz t={t} />
+        </span>
+        <span className="hidden text-sm @3xl:block">
+          {formatDate(r.date)}
+          <span className="block text-xs text-muted-foreground">{history}</span>
+        </span>
+        <ChevronRight className="hidden size-4 text-muted-foreground @3xl:block" aria-hidden="true" />
       </a>
     </li>
   );
