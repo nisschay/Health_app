@@ -26,22 +26,27 @@ function change(r: Reading, prev: Reading | undefined) {
   return d === 0 ? "No change" : `${d > 0 ? "Up" : "Down"} ${formatAmount(Math.abs(d))}`;
 }
 
-function Source({ r }: { r: Reading }) {
+function Source({ r, base }: { r: Reading; base: string }) {
   if (!r.file && !r.lab) return null;
   return (
     <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
       <FileText className="size-3.5 shrink-0" aria-hidden="true" />
-      <span className="truncate" title={r.file ?? undefined}>
-        From {[r.lab, r.file].filter(Boolean).join(" · ")}
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        From {r.lab && <>{r.lab}{r.file && " · "}</>}
+        {r.file && (
+          <a href={`${base}&report=${encodeURIComponent(r.file)}`} className="text-primary underline underline-offset-2">
+            {r.file}
+          </a>
+        )}
         {r.printedName ? ` · printed as "${r.printedName}"` : ""}
       </span>
     </span>
   );
 }
 
-export default function TestScreen({ test: t }: { test: TestSummary }) {
+export default function TestScreen({ test: t, base, report = false }: { test: TestSummary; base: string; report?: boolean }) {
   const l = t.latest;
-  const prev = comparablePrevious(t);
+  const prev = comparablePrevious(t, report);
   const points = plottable(t);
   const numeric = l.value !== null;
   const delta = prev && prev.value !== null && l.value !== null ? l.value - prev.value : null;
@@ -49,7 +54,7 @@ export default function TestScreen({ test: t }: { test: TestSummary }) {
     <div className="grid gap-6">
       <Card>
         <CardHeader>
-          <CardDescription>Latest result · {formatDate(l.date)}</CardDescription>
+          <CardDescription>{report ? "Result from this report" : "Latest result"} · {formatDate(l.date)}</CardDescription>
           <CardTitle className="flex flex-wrap items-baseline gap-x-3 gap-y-2 text-4xl tabular-nums">
             <span>
               {l.valueText}
@@ -67,7 +72,7 @@ export default function TestScreen({ test: t }: { test: TestSummary }) {
                 {l.rangeText && l.rangeText !== "N/A" ? `The lab expects: ${l.rangeText}` : "The report printed no range for this test."}
               </p>
             )}
-            <Source r={l} />
+            <Source r={l} base={base} />
           </div>
           <div className="grid content-start gap-1 border-t pt-4 text-sm md:border-t-0 md:border-l md:pt-0 md:pl-8">
             {prev ? (
@@ -115,7 +120,7 @@ export default function TestScreen({ test: t }: { test: TestSummary }) {
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle>Every reading</CardTitle>
+          <CardTitle>{report ? "Readings through this report" : "Every reading"}</CardTitle>
           <CardDescription>Newest first, each with the range printed on its own report.</CardDescription>
         </CardHeader>
         <CardContent>
@@ -135,7 +140,7 @@ export default function TestScreen({ test: t }: { test: TestSummary }) {
                     <span className="text-xs text-muted-foreground">
                       Lab&apos;s range {r.rangeText || "not printed"} · {change(r, before)}
                     </span>
-                    <Source r={r} />
+                    <Source r={r} base={base} />
                   </span>
                 </li>
               );

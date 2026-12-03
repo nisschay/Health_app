@@ -19,12 +19,13 @@ import { displayStudyName, displayTestName, formatDate } from "@/lib/format";
 import AppShell from "./AppShell";
 import HomeScreen from "./HomeScreen";
 import ResultsScreen from "./ResultsScreen";
+import ReportResults from "./ReportResults";
 import TestScreen from "./TestScreen";
 import StudyActions from "./StudyActions";
 import VerifyEmailPanel from "./VerifyEmailPanel";
 import { LoadingCards, Disclaimer } from "./ui";
 import { toast } from "sonner";
-import { ChevronDown, ClipboardCopy, FileDown, FileSpreadsheet, Stethoscope, Upload } from "lucide-react";
+import { ArrowLeft, ChevronDown, ClipboardCopy, FileDown, FileSpreadsheet, FileText, Stethoscope, Upload } from "lucide-react";
 import DoctorBrief from "./DoctorBrief";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -222,7 +223,8 @@ export default function DashboardPage() {
     () => (reportRecords && analysis ? summariseReportTests(analysis.records, reportRecords) : allTests),
     [reportRecords, analysis, allTests],
   );
-  const selectedTest = allTests.find((t) => t.name === params.get("test"));
+  const reportBase = report ? `${base}&report=${encodeURIComponent(report)}` : base;
+  const selectedTest = tests.find((t) => t.name === params.get("test"));
   const personGroup = summary?.profiles.find((p) =>
     p.studies.some((s) => s.id === study),
   );
@@ -250,10 +252,10 @@ export default function DashboardPage() {
   }, [params, analysis, summary, loadError, study, saved, view]);
   useEffect(() => {
     if (analysis && params.has("test") && !selectedTest) {
-      setNotice("That test is not in this study.");
-      navigate(`/dashboard${base}`);
+      setNotice(report ? "That test is not in this report." : "That test is not in this study.");
+      navigate(`/dashboard${reportBase}`);
     }
-  }, [analysis, params, selectedTest, base, navigate]);
+  }, [analysis, params, selectedTest, report, reportBase, navigate]);
   useEffect(() => {
     if (!notice) return;
     toast(notice);
@@ -340,7 +342,7 @@ export default function DashboardPage() {
             {sep()}
           </li>
           {(selectedTest || reportTitle) && (
-            <li className="flex min-w-0 items-center gap-1.5">
+            <li className={`${reportTitle ? "hidden sm:flex" : "flex"} min-w-0 items-center gap-1.5`}>
               {crumb(`/dashboard${base}`, studyTitle, "max-w-32 sm:max-w-none")}
               {sep()}
             </li>
@@ -384,7 +386,7 @@ export default function DashboardPage() {
               <Stethoscope /> Doctor brief
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => void download("pdf")}>
-              <FileDown /> Download summary (PDF)
+              <FileDown /> {report ? "Download combined summary (PDF)" : "Download summary (PDF)"}
             </DropdownMenuItem>
             <DropdownMenuItem
               onSelect={async () => {
@@ -401,7 +403,7 @@ export default function DashboardPage() {
               <ClipboardCopy /> Copy flagged results
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => void download("excel")}>
-              <FileSpreadsheet /> Download every result (Excel)
+              <FileSpreadsheet /> {report ? "Download combined results (Excel)" : "Download every result (Excel)"}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -496,28 +498,41 @@ export default function DashboardPage() {
                     displayTestName(selectedTest.name),
                     `${who} · ${selectedTest.category}${selectedTest.printedNames.length ? ` · On the report as ${selectedTest.printedNames.join(", ")}` : ""}`,
                   )
-                : reportRecords
-                  ? heading(
-                      reportTitle!,
-                      `${who} · ${[reportRecords[0]?.Lab_Name, report].filter(Boolean).join(" · ")}`,
-                    )
+                : reportTitle
+                  ? (
+                    <header className="grid gap-4 rounded-xl border border-hero-border bg-hero p-5 text-hero-foreground md:grid-cols-[minmax(0,1fr)_auto] md:items-start md:p-6">
+                      <div className="min-w-0">
+                        <div className="text-sm font-medium text-hero-muted">{who}</div>
+                        <h1 tabIndex={-1} className="mt-1 text-2xl font-semibold tracking-tight outline-none md:text-3xl">
+                          {reportTitle}
+                        </h1>
+                        <p className="mt-1 text-sm text-hero-muted">{reportRecords?.[0]?.Lab_Name || "Lab not recorded"}</p>
+                        <p className="mt-3 flex items-start gap-2 text-xs text-hero-muted [overflow-wrap:anywhere]">
+                          <FileText className="size-4 shrink-0" aria-hidden="true" /> {report}
+                        </p>
+                      </div>
+                      <a href={`/dashboard${base}#reports`} className="inline-flex w-fit items-center gap-2 text-sm font-medium underline-offset-4 hover:underline">
+                        <ArrowLeft className="size-4" aria-hidden="true" /> {study ? "All reports in this study" : "Back to analysis"}
+                      </a>
+                    </header>
+                  )
                   : heading(
                       studyTitle,
                       `${who} · ${reportCount} reports · ${stats.earliestReportDate && stats.earliestReportDate !== stats.latestReportDate ? `${formatDate(stats.earliestReportDate)} to ` : ""}${formatDate(stats.latestReportDate)}${studyInfo?.consistent_lab_name ? ` · ${studyInfo.consistent_lab_name}` : ""}`,
                     )}
-              {reportRecords && (
-                <Alert role="status">
-                  <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-                    Showing only the results from this report.
-                    <Button variant="outline" size="sm" asChild>
-                      <a href={`/dashboard${base}`}>Show all of {studyTitle}</a>
-                    </Button>
-                  </AlertDescription>
-                </Alert>
-              )}
               {selectedTest ? (
                 <div className="grid gap-6">
-                  <TestScreen test={selectedTest} />
+                  {reportTitle && (
+                    <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium text-primary">
+                      <a href={`/dashboard${reportBase}`} className="inline-flex items-center gap-2 hover:underline">
+                        <ArrowLeft className="size-4" aria-hidden="true" /> Back to report
+                      </a>
+                      <a href={`/dashboard${base}&test=${encodeURIComponent(selectedTest.name)}`} className="hover:underline">
+                        View full test history
+                      </a>
+                    </div>
+                  )}
+                  <TestScreen test={selectedTest} base={base} report={!!reportTitle} />
                   <AssistantPanel
                     key={target + selectedTest.name}
                     person={person}
@@ -527,10 +542,16 @@ export default function DashboardPage() {
                     run={run}
                   />
                 </div>
+              ) : reportTitle ? (
+                <ReportResults
+                  key={reportBase}
+                  tests={tests}
+                  base={reportBase}
+                  ask={<AssistantPanel key={target} person={person} scope={studyTitle} target={target} run={run} />}
+                />
               ) : (
                 <ResultsScreen
-                  key={target + (report ?? "")}
-                  summaryLabel={reportRecords ? "Results in this report" : undefined}
+                  key={target}
                   analysis={analysis}
                   tests={tests}
                   base={base}

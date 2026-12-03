@@ -68,13 +68,11 @@ export function RangeViz({ t }: { t: TestSummary }) {
 }
 
 /** The previous reading, only when it can honestly be compared with the latest (same kind of value, same unit). */
-export function comparablePrevious(t: TestSummary) {
-  const r = t.latest,
-    p = t.previous;
-  if (!p) return null;
-  const bothNumbers = p.value !== null && r.value !== null && p.unit === r.unit;
-  const bothText = p.value === null && r.value === null;
-  return bothNumbers || bothText ? p : null;
+export function comparablePrevious(t: TestSummary, includeOlder = false) {
+  const compatible = (reading: TestSummary["latest"]) =>
+    t.latest.value === null ? reading.value === null : reading.value !== null && reading.unit === t.latest.unit;
+  if (t.previous && compatible(t.previous)) return t.previous;
+  return includeOlder ? (t.readings.slice(0, -2).reverse().find(compatible) ?? null) : null;
 }
 
 export default function ResultRow({

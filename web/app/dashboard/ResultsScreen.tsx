@@ -28,9 +28,7 @@ export default function ResultsScreen({
   tests,
   base,
   ask,
-  summaryLabel,
 }: {
-  summaryLabel?: string;
   analysis: AnalysisResponse;
   tests: TestSummary[];
   base: string;
@@ -44,7 +42,7 @@ export default function ResultsScreen({
   return (
     <div className="grid gap-8">
       <div className="grid gap-4">
-        <StudySummary tests={tests} base={base} label={summaryLabel} />
+        <StudySummary tests={tests} base={base} />
         <nav aria-label="On this page" className="flex flex-wrap gap-2">
           {[
             ["#attention", `Needs attention (${attention.length})`],
