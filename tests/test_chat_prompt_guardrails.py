@@ -25,26 +25,53 @@ def test_rules_come_before_any_document_text_and_name_it_as_data():
     assert prompt.index("<report_data>") < prompt.index(hostile)
 
 
+def _tests(prompt):
+    return prompt.split("Tests outside the range come first:")[1].split("</report_data>")[0].strip().splitlines()
+
+
 def test_the_newest_report_is_never_cut_away():
     """Sorting oldest first and then truncating dropped the latest results from long histories."""
-    rows = [_row(f"Old Test {i}", "1", f"01-01-{2000 + i}") for i in range(18)]
+    rows = [_row(f"Old Test {i}", "1", f"01-01-{1990 + i}") for i in range(30)]
     rows.append(_row("HbA1c", "7.4", "05-03-2024", "High"))
-    prompt = chat.build_prompt(rows, "q", [], [])
-    timeline = prompt.split("Results by date, newest first:")[1].split("Latest value")[0]
-    assert timeline.strip().startswith("05-03-2024")
-    assert "Old Test 0:" not in timeline, "the oldest dates are the ones left out"
+    reports = chat.build_prompt(rows, "q", [], []).split("Reports, newest first:")[1].splitlines()[0]
+    assert reports.strip().startswith("05-03-2024")
+    assert "01-01-1990" not in reports, "the oldest dates are the ones left out"
+
+
+def test_every_test_is_shown_once_with_its_values_newest_first():
+    rows = [_row("HbA1c", "6.0", "01-01-2023"), _row("HbA1c", "7.4", "05-03-2024", "High"), _row("TSH", "2", "05-03-2024")]
+    lines = _tests(chat.build_prompt(rows, "q", [], []))
+    assert lines == ["HbA1c (%, range 4 - 5.6): 7.4 [High] on 05-03-2024; 6.0 on 01-01-2023", "TSH (%, range 4 - 5.6): 2 on 05-03-2024"]
 
 
 def test_the_latest_value_ignores_undated_rows_when_a_dated_one_exists():
     rows = [_row("HbA1c", "6.0", "01-01-2023"), _row("HbA1c", "9.9", ""), _row("HbA1c", "7.4", "05-03-2024", "High")]
-    snapshot = chat.build_prompt(rows, "q", [], []).split("Latest value of each test")[1].split("All results")[0]
-    assert "7.4" in snapshot and "9.9" not in snapshot
+    line = _tests(chat.build_prompt(rows, "q", [], []))[0]
+    assert line.index("7.4") < line.index("6.0") < line.index("9.9")
 
 
-def test_abnormal_results_lead_the_snapshot():
+def test_abnormal_results_lead_the_list():
     rows = [_row(f"Normal {i}", "5", "05-03-2024") for i in range(50)] + [_row("LDL", "190", "05-03-2024", "High")]
-    snapshot = chat.build_prompt(rows, "q", [], []).split("Latest value of each test")[1].split("All results")[0]
-    assert snapshot.strip().splitlines()[1].startswith("LDL")
+    assert _tests(chat.build_prompt(rows, "q", [], []))[0].startswith("LDL")
+
+
+def test_a_steady_test_shows_its_latest_values_and_a_watched_one_its_history():
+    """A 468-result history did not fit one free-tier minute; tests inside the range need only their latest values."""
+    dates = [f"01-01-{2010 + i}" for i in range(6)]
+    rows = [_row("TSH", "2", d) for d in dates] + [_row("LDL", "150", d, "High") for d in dates]
+    lines = _tests(chat.build_prompt(rows, "q", [], []))
+    assert lines[0].startswith("LDL") and lines[0].count(" on ") == 6
+    assert lines[1].count(" on ") == chat.VALUES_PER_STEADY_TEST and lines[1].endswith("3 older not shown")
+    asked = _tests(chat.build_prompt(rows, "How has my TSH changed?", [], []))
+    assert asked[1].count(" on ") == 6, "a test the question names keeps its whole history"
+
+
+def test_a_range_is_repeated_only_when_the_lab_changed_it():
+    rows = [_row("HbA1c", "6.0", "01-01-2023"), _row("HbA1c", "5.0", "01-01-2024")]
+    rows[0]["Reference_Range"] = "4.0 - 6.0"
+    rows.append({**_row("HbA1c", "5.5", "01-01-2025"), "Reference_Range": "4 -  5.6"})
+    line = _tests(chat.build_prompt(rows, "q", [], []))[0]
+    assert line == "HbA1c (%, range 4 -  5.6): 5.5 on 01-01-2025; 5.0 on 01-01-2024; 6.0 [range 4.0 - 6.0] on 01-01-2023"
 
 
 # ── Guidelines ─────────────────────────────────────────────────────────────────

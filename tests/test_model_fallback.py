@@ -26,12 +26,19 @@ def model(monkeypatch):
 
     monkeypatch.setattr(llm, "_call_model", call)
     monkeypatch.setattr(llm, "_cooling_until", {})
-    monkeypatch.setattr(llm._model_call_pacer, "wait", lambda: None)
-    def pause(seconds):  # stands in for the wait: the resting models are free again afterwards
-        pauses.append(seconds)
-        llm._resting_until.clear()
+    monkeypatch.setattr(llm, "_resting_until", {})
+    monkeypatch.setattr(llm, "_token_budget", {})
 
-    monkeypatch.setattr(llm._model_call_pacer, "pause", pause)
+    class Pacer:
+        def wait(self):
+            pass
+
+        def pause(self, seconds):
+            pauses.append(seconds)
+
+    monkeypatch.setattr(llm, "_pacer_for", lambda model: Pacer())
+    # Stands in for the wait: the resting models are free again afterwards.
+    monkeypatch.setattr(llm.time, "sleep", lambda seconds: llm._resting_until.clear())
     return script, calls, pauses
 
 
@@ -209,6 +216,10 @@ def test_openai_compatible_request_shape(monkeypatch):
     assert sent["body"] == {"model": "llama-x", "messages": [{"role": "user", "content": "prompt"}], "temperature": 0.0, "response_format": {"type": "json_object"}}
     assert sent["auth"] == "Bearer secret" and sent["timeout"] == 30
 
+    llm._call_model(None, "groq:openai/gpt-oss-20b", "p", {"thinking_config": {"thinking_level": "low"}, "max_output_tokens": 2000}, 30)
+    assert sent["body"]["reasoning_effort"] == "low", "left at medium, gpt-oss spent twice the tokens on the same answer"
+    assert sent["body"]["max_completion_tokens"] == 2000
+
 
 def test_a_few_seconds_limit_is_waited_on_the_same_fast_model(model):
     """Groq asked for 1s; moving on to an overloaded Gemini model cost two minutes instead."""
@@ -217,3 +228,128 @@ def test_a_few_seconds_limit_is_waited_on_the_same_fast_model(model):
     assert _generate() == "answer"
     assert [name for name, _ in calls] == ["primary", "primary"]
     assert pauses == [pytest.approx(1.2)]
+
+
+def test_a_model_without_room_this_minute_is_passed_over_without_asking(model):
+    """Groq's free minute is 8,000 tokens: asking anyway was refused, and the answer then came from slow Gemini."""
+    script, calls, _ = model
+    script.update(primary=["never"], fallback=["answer"])
+    llm._token_budget["primary"] = (8000, 100, llm.time.monotonic())
+    assert llm.generate("x" * 5000, api_key="k", models=MODELS, config={}, timeout_seconds=7) == "answer"
+    assert [name for name, _ in calls] == ["fallback"]
+
+
+def test_the_budget_refills_over_the_minute(monkeypatch):
+    clock = [0.0]
+    monkeypatch.setattr(llm.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(llm, "_token_budget", {"m": (6000, 0, 0.0)})
+    assert llm._budget_wait("m", 3000) == pytest.approx(30)
+    clock[0] = 30
+    assert llm._budget_wait("m", 3000) == 0
+    assert llm._budget_wait("m", 7000) is None, "more than the whole minute never fits"
+
+
+def test_a_call_bigger_than_a_models_minute_skips_it(model):
+    script, calls, _ = model
+    script.update(primary=["never"], fallback=["answer"])
+    llm._token_budget["primary"] = (1000, 1000, llm.time.monotonic())
+    assert llm.generate("x" * 5000, api_key="k", models=MODELS, config={}, timeout_seconds=7) == "answer"
+    assert [name for name, _ in calls] == ["fallback"]
+
+
+def test_a_reply_records_the_hosts_budget(monkeypatch):
+    class Reply:
+        status_code = 200
+        headers = {"x-ratelimit-limit-tokens": "8000", "x-ratelimit-remaining-tokens": "1234"}
+
+        def json(self):
+            return {"choices": [{"message": {"content": "ok"}}]}
+
+    monkeypatch.setenv("GROQ_API_KEY", "secret")
+    monkeypatch.setattr(llm, "_token_budget", {})
+    monkeypatch.setattr(llm.httpx, "post", lambda *a, **k: Reply())
+    llm._call_model(None, "groq:m", "p", {}, 30)
+    assert llm._token_budget["groq:m"][:2] == (8000, 1234)
+
+
+def test_each_host_is_paced_on_its_own():
+    """Reading reports spent Gemini's 10 calls a minute, and Ask on Groq queued behind them."""
+    assert llm._pacer_for("gemini-2.5-flash") is llm._model_call_pacer
+    assert llm._pacer_for("groq:openai/gpt-oss-20b") is llm._pacer_for("groq:qwen/qwen3.8-27b")
+    assert llm._pacer_for("groq:openai/gpt-oss-20b") is not llm._model_call_pacer
+
+
+def test_gemini_is_not_given_the_answer_cap(monkeypatch):
+    """Gemini counts its thinking against the cap, so a cap sized for Groq could cut its answer short."""
+    seen = {}
+
+    class Models:
+        def generate_content(self, model, contents, config):
+            seen["cap"] = config.max_output_tokens
+            return type("R", (), {"text": "ok"})()
+
+    monkeypatch.setattr(llm, "_client", lambda key: type("C", (), {"models": Models()})())
+    assert llm._call_model("k", "gemini-3.5-flash", "p", {"max_output_tokens": 2000}, 30) == "ok"
+    assert seen["cap"] is None
+
+
+def test_ask_prefers_models_reading_reports_does_not_lean_on():
+    assert llm.CHAT_MODEL_CANDIDATES[0] == "groq:openai/gpt-oss-20b"
+    assert llm.EXTRACTION_MODEL_CANDIDATES[0] not in llm.CHAT_MODEL_CANDIDATES[:2]
+
+
+def test_a_request_too_big_for_a_models_minute_does_not_bench_it(model):
+    """Groq answers 413 when one question is bigger than its minute; smaller questions still fit right after."""
+    script, calls, _ = model
+    script.update(primary=[llm.ProviderError(413, "groq 413: Request too large"), "small answer"], fallback=["answer"])
+    assert _generate() == "answer"
+    assert _generate() == "small answer"
+
+
+def _reply(status, headers, body):
+    class Reply:
+        status_code = status
+
+        def json(self):
+            return body
+
+    Reply.headers = headers
+    Reply.text = str(body)
+    return Reply()
+
+
+def test_openrouter_is_asked_not_to_think_for_a_low_effort_call(monkeypatch):
+    """Free OpenRouter models ignored a low effort and spent the whole cap thinking, returning an empty answer."""
+    sent = {}
+
+    def post(url, json, headers, timeout):
+        sent.update(json)
+        return _reply(200, {}, {"choices": [{"message": {"content": "ok"}}]})
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    monkeypatch.setattr(llm.httpx, "post", post)
+    llm._call_model(None, "openrouter:baidu/ernie:free", "p", {"thinking_config": {"thinking_level": "low"}}, 30)
+    assert sent["reasoning"] == {"enabled": False} and "reasoning_effort" not in sent
+
+
+def test_openrouters_daily_reset_becomes_the_wait(monkeypatch):
+    reset_ms = str(int((llm.time.time() + 3600) * 1000))
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    monkeypatch.setattr(llm.httpx, "post", lambda *a, **k: _reply(429, {"x-ratelimit-reset": reset_ms}, {"error": "free-models-per-day"}))
+    with pytest.raises(llm.ProviderError) as err:
+        llm._call_model(None, "openrouter:m:free", "p", {}, 30)
+    assert llm.retry_after_seconds(str(err.value)) == pytest.approx(3600, abs=5)
+
+
+def test_gemma_is_asked_without_a_thinking_setting(monkeypatch):
+    """Gemma on the Gemini API refused Ask's config: 'Thinking level is not supported for this model'."""
+    seen = {}
+
+    class Models:
+        def generate_content(self, model, contents, config):
+            seen["thinking"] = config.thinking_config
+            return type("R", (), {"text": "ok"})()
+
+    monkeypatch.setattr(llm, "_client", lambda key: type("C", (), {"models": Models()})())
+    assert llm._call_model("k", "gemma-4-26b-a4b-it", "p", {"thinking_config": {"thinking_level": "low"}}, 30) == "ok"
+    assert seen["thinking"] is None
