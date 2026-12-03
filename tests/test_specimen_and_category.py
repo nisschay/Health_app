@@ -106,3 +106,12 @@ def test_one_test_under_many_spellings_is_one_trend_line(spellings, name):
 @pytest.mark.parametrize("canonical", sorted(set(TEST_NAME_MAP.values())))
 def test_every_known_test_has_a_category(canonical):
     assert _known_category(canonical)
+
+
+@pytest.mark.parametrize(
+    ("result", "shown"),
+    [("Nil L", "Nil"), ("8-10 H", "8-10"), ("Nil (L)", "Nil"), ("Positive *", "Positive"), ("Present ++", "Present ++"), ("H", "H")],
+)
+def test_a_printed_flag_is_not_part_of_the_result(result, shown):
+    (out,) = normalize_records([_row("Pus Cells", result, "/hpf", "Urinalysis", "0 - 5")])
+    assert out["Result"] == shown
