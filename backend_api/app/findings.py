@@ -5,7 +5,7 @@ import uuid
 from datetime import date, datetime
 from typing import Any
 
-from .database import ReportFinding
+from .database import Report, ReportFinding
 from .normalization import STATUS_NOT_APPLICABLE
 from .units import format_number, to_common_unit
 from .values import parse_date_dd_mm_yyyy, parse_reference_range, parse_result_numeric
@@ -35,9 +35,9 @@ def findings_from_records(profile_id: uuid.UUID, rows: list[dict[str, Any]], sou
             continue
         value, comparator = parse_result_numeric(row.get("Result"))
         ref_low, ref_high, _ = parse_reference_range(row.get("Reference_Range"))
-        result_text = _text(row.get("Result"), 256)
-        reference_text = _text(row.get("Reference_Range"), 256)
-        unit = _text(row.get("Unit"), 64)
+        printed_result = result_text = _text(row.get("Result"), 256)
+        printed_range = reference_text = _text(row.get("Reference_Range"), 256)
+        printed_unit = unit = _text(row.get("Unit"), 64)
         common_unit, (common_value, common_low, common_high) = to_common_unit(name, unit, value, ref_low, ref_high)
         if common_unit != unit and common_value is not None:
             # Stored, shown and charted in the common unit; the report's own wording stays in Report.analysis_data.
@@ -62,16 +62,27 @@ def findings_from_records(profile_id: uuid.UUID, rows: list[dict[str, Any]], sou
                 status=_text(row.get("Status"), 32) or STATUS_NOT_APPLICABLE,
                 source_filename=_text(row.get("Source_Filename"), 512) or source_filename,
                 aliases=[str(a) for a in row.get("Aliases") or []] or None,
+                printed_result=printed_result,
+                printed_unit=printed_unit,
+                printed_range=printed_range,
             )
         )
     return findings
 
 
-def record_from_finding(finding: ReportFinding) -> dict[str, Any]:
-    """The MedicalRecord shape the frontend renders; the JSON payload is no longer read for this."""
+def record_from_finding(finding: ReportFinding, report: Report | None = None) -> dict[str, Any]:
+    """The MedicalRecord shape the frontend renders; the JSON payload is no longer read for this.
+
+    With its report, the record also says which lab printed it and when it was added.
+    """
     test_date = finding.test_date.strftime("%d-%m-%Y") if finding.test_date else "N/A"
     return {
         "Source_Filename": finding.source_filename,
+        "Lab_Name": _text(report.lab_name, 512) if report is not None else None,
+        "Uploaded_At": report.uploaded_at.isoformat() if report is not None and report.uploaded_at else None,
+        "Printed_Result": finding.printed_result,
+        "Printed_Unit": finding.printed_unit,
+        "Printed_Range": finding.printed_range,
         "Test_Date": test_date,
         "Test_Category": finding.category or "Other",
         "Original_Test_Name": finding.original_test_name or finding.canonical_test,

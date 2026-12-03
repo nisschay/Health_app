@@ -104,6 +104,11 @@ export type MedicalRecord = {
   Processed_Date?: string | null;
   Result_Numeric?: number | null;
   Test_Date_dt?: string | null;
+  Uploaded_At?: string | null;
+  /** As the report printed them, before any unit conversion. */
+  Printed_Result?: string | null;
+  Printed_Unit?: string | null;
+  Printed_Range?: string | null;
 };
 
 export type AnalysisConcern = {

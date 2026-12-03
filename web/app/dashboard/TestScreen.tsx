@@ -1,6 +1,6 @@
 import dynamic from "next/dynamic";
 import { FileText } from "lucide-react";
-import type { Reading, TestSummary } from "@/lib/results";
+import { statusBasis, type Reading, type TestSummary } from "@/lib/results";
 import { formatDate, formatAmount } from "@/lib/format";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -26,19 +26,36 @@ function change(r: Reading, prev: Reading | undefined) {
   return d === 0 ? "No change" : `${d > 0 ? "Up" : "Down"} ${formatAmount(Math.abs(d))}`;
 }
 
+const basisText = {
+  range: "Status from the lab's printed range",
+  flag: "Status as the lab flagged it",
+} as const;
+
+/** Where a reading came from: lab, report, the day it was added, and what the report itself printed. */
 function Source({ r, base }: { r: Reading; base: string }) {
   if (!r.file && !r.lab) return null;
+  const basis = statusBasis(r);
+  const printed = [r.printedName && `"${r.printedName}"`, r.printed].filter(Boolean).join(" ");
   return (
-    <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-      <FileText className="size-3.5 shrink-0" aria-hidden="true" />
-      <span className="min-w-0 [overflow-wrap:anywhere]">
-        From {r.lab && <>{r.lab}{r.file && " · "}</>}
-        {r.file && (
-          <a href={`${base}&report=${encodeURIComponent(r.file)}`} className="text-primary underline underline-offset-2">
-            {r.file}
-          </a>
+    <span className="flex min-w-0 items-start gap-1.5 text-xs text-muted-foreground">
+      <FileText className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+      <span className="grid min-w-0 gap-0.5 [overflow-wrap:anywhere]">
+        <span>
+          From {r.lab && <>{r.lab}{r.file && " · "}</>}
+          {r.file && (
+            <a href={`${base}&report=${encodeURIComponent(r.file)}`} className="text-primary underline underline-offset-2">
+              {r.file}
+            </a>
+          )}
+          {r.added && ` · added ${formatDate(r.added)}`}
+        </span>
+        {printed && (
+          <span>
+            On the report: {printed}
+            {r.printed && ` · shown here in ${r.unit}`}
+          </span>
         )}
-        {r.printedName ? ` · printed as "${r.printedName}"` : ""}
+        {basis && <span>{basisText[basis]}</span>}
       </span>
     </span>
   );
