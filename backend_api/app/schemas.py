@@ -27,6 +27,7 @@ class MedicalRecord(BaseModel):
     Gender: str | None = None
     Test_Date: str | None = None
     Lab_Name: str | None = None
+    Uploaded_At: str | None = None
     Test_Category: str | None = None
     Original_Test_Name: str | None = None
     Test_Name: str | None = None
@@ -38,6 +39,10 @@ class MedicalRecord(BaseModel):
     Processed_Date: str | None = None
     Result_Numeric: float | None = None
     Test_Date_dt: str | None = None
+    # As the report printed them, before any unit conversion.
+    Printed_Result: str | None = None
+    Printed_Unit: str | None = None
+    Printed_Range: str | None = None
 
 
 class RawTextPreview(BaseModel):

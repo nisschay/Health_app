@@ -394,7 +394,8 @@ def get_combined_study_report(
     owner = _current_account_owner(user, db)
     study, profile = _owned_study(db, owner, study_id)
     reports, findings = _study_findings(db, study_id, profile.id)
-    records = _dedupe_records([record_from_finding(finding) for finding in findings])
+    by_id = {report.id: report for report in reports}
+    records = _dedupe_records([record_from_finding(finding, by_id.get(finding.report_id)) for finding in findings])
     insights = service.get_health_insights(records) if records else EMPTY_INSIGHTS
     latest = next((r.analysis_data for r in reversed(reports) if isinstance(r.analysis_data, dict) and r.analysis_data), {})
     info = latest.get("patient_info") if isinstance(latest.get("patient_info"), dict) else {}

@@ -6,7 +6,7 @@ import {
   formatDate,
   formatUnit,
 } from "../lib/format";
-import { summariseTests, summariseReportTests, summariseStudy, parseRefRange } from "../lib/results";
+import { summariseTests, summariseReportTests, summariseStudy, parseRefRange, statusBasis, toReading } from "../lib/results";
 import type { MedicalRecord } from "../lib/api";
 const row = (
   value: number,
@@ -144,5 +144,34 @@ describe("two readings of one test on one day", () => {
       expect(test!.latest.status).toBe("high");
       expect(test!.needsAttention).toBe(true);
     }
+  });
+});
+describe("where a reading came from", () => {
+  const rec = (extra: Partial<MedicalRecord>): MedicalRecord => ({
+    Test_Name: "Platelet Count",
+    Result: "250000",
+    Unit: "/µL",
+    Reference_Range: "150000 - 410000",
+    Status: "Normal",
+    Test_Date: "05-03-2024",
+    ...extra,
+  });
+  it("shows what the report printed only when the app converted it", () => {
+    expect(
+      toReading(rec({ Printed_Result: "2.5", Printed_Unit: "lakh/cumm", Printed_Range: "1.5 - 4.1" })).printed,
+    ).toBe("2.5 lakh/cumm, range 1.5 - 4.1");
+    expect(toReading(rec({ Printed_Result: "250000", Printed_Unit: "/µL" })).printed).toBeNull();
+    expect(toReading(rec({})).printed).toBeNull();
+  });
+  it("keeps the day the report was added", () => {
+    expect(toReading(rec({ Uploaded_At: "2026-12-02T23:50:00" })).added).toBe("2026-12-02");
+  });
+  it("says whether the status comes from the range or the lab's flag", () => {
+    expect(statusBasis(toReading(rec({})))).toBe("range");
+    expect(statusBasis(toReading(rec({ Status: "High", Result: "500000" })))).toBe("range");
+    // The lab flagged it although the number is inside its own range.
+    expect(statusBasis(toReading(rec({ Status: "High" })))).toBe("flag");
+    expect(statusBasis(toReading(rec({ Reference_Range: "" , Status: "Low" })))).toBe("flag");
+    expect(statusBasis(toReading(rec({ Result: "Negative", Status: "Negative", Reference_Range: "Negative" })))).toBeNull();
   });
 });
