@@ -12,7 +12,7 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 # Bump when normalisation output changes shape; the backfill re-normalises older rows.
-NORMALIZATION_VERSION = 6
+NORMALIZATION_VERSION = 7
 
 CANONICAL_CATEGORIES = [
     "Haematology",
@@ -168,7 +168,6 @@ TEST_NAME_MAP: dict[str, str] = {
     "free t4": "Free Thyroxine (fT4)",
     "creatinine": "Serum Creatinine",
     "serum creatinine": "Serum Creatinine",
-    "urea": "Blood Urea Nitrogen (BUN)",
     "bun": "Blood Urea Nitrogen (BUN)",
     "blood urea nitrogen": "Blood Urea Nitrogen (BUN)",
     "vitamin b12": "Vitamin B12 (Cobalamin)",
@@ -342,19 +341,192 @@ TEST_NAME_MAP: dict[str, str] = {
     "anti nuclear antibodies (ana)": "ANA (Anti-Nuclear Antibodies)",
     "high sensitivity c-reactive protein (hs-crp)": "hs-CRP",
 
-    # Urinalysis
-    "colour": "Urine Colour",
-    "transparency": "Urine Transparency",
-    "sp.gravity": "Urine Specific Gravity",
-    "ph": "Urine pH",
+    # Spellings seen on real reports that used to start a second trend line.
+    "alanine transaminase": "Alanine Aminotransferase (SGPT/ALT)",
+    "alanine transaminase (sgpt)": "Alanine Aminotransferase (SGPT/ALT)",
+    "aspartate aminotransferase (sgot)": "Aspartate Aminotransferase (SGOT/AST)",
+    "aspartate transaminase": "Aspartate Aminotransferase (SGOT/AST)",
+    "aspartate transaminase (sgot)": "Aspartate Aminotransferase (SGOT/AST)",
+    "basophil (abs)": "Basophils (Absolute)",
+    "eosinophil (abs)": "Eosinophils (Absolute)",
+    "eosinophils absolute count": "Eosinophils (Absolute)",
+    "lymphocyte (abs)": "Lymphocytes (Absolute)",
+    "lymphocyte (absolute)": "Lymphocytes (Absolute)",
+    "monocytes (abs)": "Monocytes (Absolute)",
+    "neutrophil (abs)": "Neutrophils (Absolute)",
+    "neutrophils absolute count": "Neutrophils (Absolute)",
+    "lymphocyte percentage": "Lymphocytes %",
+    "neutrophil %": "Neutrophils %",
+    "monocytes %": "Monocytes %",
+    "eosinophils %": "Eosinophils %",
+    "basophils %": "Basophils %",
+    "lymphocytes %": "Lymphocytes %",
+    "25 oh cholecalciferol (d2+d3)": "25-OH Vitamin D (Total)",
+    "vitamin d (25-oh)": "25-OH Vitamin D (Total)",
+    "glyco hemoglobin (hba1c)": "Glycated Haemoglobin (HbA1C)",
+    "glycosylated hemoglobin": "Glycated Haemoglobin (HbA1C)",
+    "glycosylated haemoglobin": "Glycated Haemoglobin (HbA1C)",
+    "hba1c-glycosylated hemoglobin": "Glycated Haemoglobin (HbA1C)",
+    "hba1c - (hplc)": "Glycated Haemoglobin (HbA1C)",
+    "hba1c (hplc)": "Glycated Haemoglobin (HbA1C)",
+    "hdl cholesterol - direct": "HDL Cholesterol",
+    "ldl cholesterol - direct": "LDL Cholesterol",
+    "cholesterol": "Total Cholesterol",
+    "triglyceride": "Triglycerides",
+    "chol/hdl": "Total Cholesterol/HDL Ratio",
+    "tc/hdl cholesterol ratio": "Total Cholesterol/HDL Ratio",
+    "total cholesterol/hdl ratio": "Total Cholesterol/HDL Ratio",
+    "ldl/hdl ratio": "LDL/HDL Ratio",
+    "trig/hdl ratio": "Triglycerides/HDL Ratio",
+    "creatinine - serum": "Serum Creatinine",
+    "creatinine (serum)": "Serum Creatinine",
+    "jaffe s.creatinine": "Serum Creatinine",
+    "s.creatinine": "Serum Creatinine",
+    # Urea is about twice BUN for the same blood: one trend line would jump between them.
+    "urea": "Urea",
+    "blood urea": "Urea",
+    "serum urea": "Urea",
+    "urea (calculated)": "Urea",
+    "bun (blood urea nitrogen)": "Blood Urea Nitrogen (BUN)",
+    "bun/sr.creatinine ratio": "BUN/Creatinine Ratio",
+    "bun / sr.creatinine ratio": "BUN/Creatinine Ratio",
+    "urea/sr.creatinine ratio": "Urea/Creatinine Ratio",
+    "urea / sr.creatinine ratio": "Urea/Creatinine Ratio",
+    "pcv": "Haematocrit (HCT/PCV)",
+    "proteins": "Total Protein",
+    "protein - total": "Total Protein",
+    "mean corpuscular hemoglobin": "MCH",
+    "mean corpuscular hemoglobin (mch)": "MCH",
+    "total leucocytes count (wbc)": "Total WBC Count",
+    "total thyroxine (t4)": "Thyroxine (T4)",
+    "t4, total": "Thyroxine (T4)",
+    "total triiodothyronine (t3)": "Triiodothyronine (T3)",
+    "t3, total": "Triiodothyronine (T3)",
+    "vitamin b - 12": "Vitamin B12 (Cobalamin)",
+    "vitamin b - 12 level": "Vitamin B12 (Cobalamin)",
+    "vitamin b12 level": "Vitamin B12 (Cobalamin)",
+    # The % width a lab prints under the RBC histogram is the CV; RDW-SD (fL) stays its own test.
+    "rdw-cv": "RDW (RBC Histogram)",
+    "red cell distribution width (rdw-cv)": "RDW (RBC Histogram)",
+    "sgot/sgpt ratio": "SGOT/SGPT Ratio",
+
+    # Urinalysis. A urine reading is named by _urine_name; these only mark names that mean urine.
+    "colour": "Colour (Urine)",
+    "transparency": "Appearance (Urine)",
+    "appearance": "Appearance (Urine)",
+    "sp.gravity": "Specific Gravity (Urine)",
+    "specific gravity": "Specific Gravity (Urine)",
+    "ph": "pH (Urine)",
+    "reaction (ph)": "pH (Urine)",
     "leucocytes (esterase)": "Leucocyte Esterase (Urine)",
-    "ketone bodies urine": "Urine Ketones",
+    "ketone bodies": "Ketones (Urine)",
+    "ketone bodies urine": "Ketones (Urine)",
     "urobilinogen": "Urobilinogen (Urine)",
-    "nitrite": "Urine Nitrite",
-    "epithelial cell (urine)": "Epithelial Cells (Urine)",
-    "crystals (urine)": "Crystals (Urine)",
-    "cast (urine)": "Casts (Urine)",
+    "nitrite": "Nitrite (Urine)",
+    "epithelial cell": "Epithelial Cells (Urine)",
+    "epithelial cells": "Epithelial Cells (Urine)",
+    "pus cells": "Pus Cells (Urine)",
+    "pus cells (wbcs)": "Pus Cells (Urine)",
+    "crystals": "Crystals (Urine)",
+    "cast": "Casts (Urine)",
+    "casts": "Casts (Urine)",
+    "mucus": "Mucus (Urine)",
+    "amorphous deposits": "Amorphous Deposits (Urine)",
 }
+
+# Each known test has one category, whatever section heading the model copied.
+# A heading put total RBC and total bilirubin under Urinalysis on two real reports.
+_CATEGORY_TESTS: dict[str, tuple[str, ...]] = {
+    "Haematology": (
+        "Haemoglobin (Hb)", "Red Blood Cell Count (RBC)", "Total WBC Count", "Platelet Count",
+        "Platelet Count (Smear)", "Haematocrit (HCT/PCV)", "Mean Corpuscular Volume (MCV)", "MCH", "MCHC",
+        "RDW (RBC Histogram)", "RDW Index (RDWI)", "Mentzer Index", "Mean Platelet Volume (MPV)",
+        "Platelet Distribution Width (PDW)", "Platelet Large Cell Ratio (PLCR)", "Plateletcrit (PCT)",
+        "Neutrophils %", "Lymphocytes %", "Monocytes %", "Eosinophils %", "Basophils %", "Band Cells %",
+        "Neutrophils (Absolute)", "Lymphocytes (Absolute)", "Monocytes (Absolute)", "Eosinophils (Absolute)",
+        "Basophils (Absolute)", "Immature Granulocytes %", "Immature Granulocytes (Absolute)",
+        "Neutrophil/Lymphocyte Ratio (NLR)", "Nucleated RBC", "Nucleated RBC %", "Malarial Parasite Screen",
+    ),
+    "Lipid Profile": (
+        "Total Cholesterol", "HDL Cholesterol", "LDL Cholesterol", "VLDL Cholesterol", "Triglycerides",
+        "Total Cholesterol/HDL Ratio", "LDL/HDL Ratio", "Triglycerides/HDL Ratio", "Apolipoprotein A1 (Apo-A1)",
+        "Apolipoprotein B (Apo-B)", "Apo B/A1 Ratio", "Lipoprotein (a) [Lp(a)]",
+    ),
+    "Liver Function": (
+        "Aspartate Aminotransferase (SGOT/AST)", "Alanine Aminotransferase (SGPT/ALT)", "SGOT/SGPT Ratio",
+        "Alkaline Phosphatase (ALP)", "Gamma-Glutamyl Transferase (GGT)", "Bilirubin Total",
+        "Bilirubin Direct (Conjugated)", "Bilirubin Indirect", "Albumin", "Globulin",
+        "Albumin/Globulin Ratio (A/G)",
+    ),
+    "Kidney Function": (
+        "Serum Creatinine", "Urea", "Blood Urea Nitrogen (BUN)", "BUN/Creatinine Ratio", "Urea/Creatinine Ratio",
+        "Uric Acid", "eGFR (Estimated)", "Sodium (Na)", "Potassium (K)", "Chloride (Cl)",
+        "Albumin/Creatinine Ratio", "Microalbuminuria",
+    ),
+    "Diabetes & Glucose": (
+        "Blood Glucose", "Fasting Blood Glucose", "Post-Prandial Blood Glucose", "Random Blood Glucose",
+        "Estimated Average Glucose (eAG)", "Glycated Haemoglobin (HbA1C)", "Insulin (Fasting)",
+    ),
+    "Thyroid Function": (
+        "Thyroid Stimulating Hormone (TSH)", "Triiodothyronine (T3)", "Thyroxine (T4)",
+        "Free Triiodothyronine (fT3)", "Free Thyroxine (fT4)",
+    ),
+    "Vitamins & Minerals": (
+        "25-OH Vitamin D (Total)", "Vitamin B12 (Cobalamin)", "Folate (Folic Acid)", "Serum Iron",
+        "Serum Ferritin", "Total Iron Binding Capacity (TIBC)", "Unsaturated Iron-Binding Capacity (UIBC)",
+        "Transferrin Saturation %", "Calcium", "Magnesium", "Phosphorus",
+    ),
+    "Hormones": ("Testosterone",),
+    "Cardiac Markers": (),
+    "Immunology": (
+        "Rheumatoid Factor (RA)", "Anti-CCP Antibodies", "ANA (Anti-Nuclear Antibodies)",
+        "PSA (Total)", "CEA (Carcinoembryonic Antigen)",
+    ),
+    "Inflammation": ("hs-CRP",),
+    "Proteins": ("Total Protein",),
+}
+TEST_CATEGORIES: dict[str, str] = {test: category for category, tests in _CATEGORY_TESTS.items() for test in tests}
+
+# Known tests also measured in urine. A number under a Urinalysis heading may be either,
+# so for these the heading decides; every other known test is blood whatever the heading says.
+_MEASURED_IN_URINE_TOO = frozenset({
+    "Blood Glucose", "Serum Creatinine", "Albumin", "Total Protein", "Calcium", "Magnesium", "Phosphorus",
+    "Sodium (Na)", "Potassium (K)", "Chloride (Cl)", "Urea", "Uric Acid", "Microalbuminuria",
+    "Albumin/Creatinine Ratio",
+})
+
+# Urine names, first match wins: red and white cells before "blood", esterase before leucocytes.
+_URINE_NAMES = tuple(
+    (re.compile(pattern), name)
+    for pattern, name in (
+        (r"\b(?:rbcs?|red blood cells?|red cells?|erythrocytes?)\b", "Red Blood Cells"),
+        (r"\besterase\b", "Leucocyte Esterase"),
+        (r"\b(?:pus cells?|wbcs?|white blood cells?|leu[ck]ocytes?)\b", "Pus Cells"),
+        (r"\b(?:occult blood|blood|haemoglobin|hemoglobin)\b", "Blood"),
+        (r"\b(?:glucose|sugar)\b", "Glucose"),
+        (r"\b(?:micro\s?albumin|albumin)\b", "Albumin"),
+        (r"\bproteins?\b", "Protein"),
+        (r"\b(?:ketones?|ketone bodies|acetone)\b", "Ketones"),
+        (r"\b(?:specific gravity|sp\.?\s?gravity|sp\.?\s?gr)\b", "Specific Gravity"),
+        (r"\b(?:ph|reaction)\b", "pH"),
+        (r"\bcolou?r\b", "Colour"),
+        (r"\b(?:appearance|transparency|clarity|turbidity)\b", "Appearance"),
+        (r"\bnitrites?\b", "Nitrite"),
+        (r"\burobilinogen\b", "Urobilinogen"),
+        (r"\bbilirubin\b", "Bilirubin"),
+        (r"\bepithelial\b", "Epithelial Cells"),
+        (r"\bcasts?\b", "Casts"),
+        (r"\bcrystals?\b", "Crystals"),
+        (r"\bmucus|mucous\b", "Mucus"),
+        (r"\bbacteria\b", "Bacteria"),
+        (r"\b(?:yeast|budding)\b", "Yeast Cells"),
+        (r"\bamorphous\b", "Amorphous Deposits"),
+        (r"\b(?:quantity|volume)\b", "Volume"),
+    )
+)
+# Flow cytometry counts cells per microlitre, a microscope per high-power field: two trend lines.
+_FLOW_CYTOMETRY = re.compile(r"flow\s*cytometr|flowcytometr")
+_URINE_NAME_NOISE = re.compile(r"\b(?:urine|microscopic|microscopy|routine|examination|exam|test|physical|chemical)\b")
 
 TEST_CATEGORY_HINTS: dict[str, str] = {
     "aspartate aminotransferase": "Liver Function",
@@ -719,49 +891,39 @@ _MUST_NOT_MERGE = tuple(
 
 
 _URINE_SPECIMEN = re.compile(r"\burine\b", re.IGNORECASE)
-# Measured in both blood and urine with different meaning and units: a urine reading
-# must never take the blood test's name, or it merges into (and replaces) the blood value.
-_SHARED_BLOOD_URINE_ANALYTES = (
-    "glucose",
-    "sugar",
-    "creatinine",
-    "protein",
-    "albumin",
-    "haemoglobin",
-    "hemoglobin",
-    "calcium",
-    "sodium",
-    "potassium",
-    "chloride",
-    "bilirubin",
-    "urea",
-    "uric acid",
-    "phosphorus",
-    "magnesium",
-    "amylase",
-    "osmolality",
-)
+URINE_SUFFIX = " (Urine)"
 
 
 def is_urine_specimen(raw: str | None) -> bool:
     return bool(raw) and bool(_URINE_SPECIMEN.search(str(raw)))
 
 
-def _urine_name(key: str, canonical: str) -> str:
-    """'glucose' from a urine panel becomes 'Glucose (Urine)', never 'Blood Glucose'.
+def _urine_name(raw_text: str, key: str) -> str:
+    """Every urine reading is named '<what> (Urine)', so it never joins a blood test's trend.
 
-    'Urine Glucose' and 'Glucose (Urine)' are the same test, so both get the second form.
+    'RBC' at 'Nil /hpf', 'Glucose (Urine)' and 'Urine Glucose (Sugar)' are urine readings;
+    the same words on a blood panel are blood tests.
     """
-    if not any(re.search(rf"\b{analyte}\b", key) for analyte in _SHARED_BLOOD_URINE_ANALYTES):
-        return canonical  # urine-only tests such as specific gravity keep their usual name
-    base = re.sub(r"\burine\b", " ", key)
-    base = re.sub(r"\bsugar\b", "glucose", base)
-    base = re.sub(r"\b(\w+)(?:\s+\1\b)+", r"\1", base)  # "urine glucose sugar" must not become "glucose glucose"
-    base = re.sub(r"\s+", " ", base).strip(" -,/")
-    return f"{_display_name_from_key(base or key)} (Urine)"
+    words = _URINE_NAME_NOISE.sub(" ", f"{raw_text.lower()} {key}")
+    if "ratio" not in words and "/" not in key:
+        for pattern, name in _URINE_NAMES:
+            if pattern.search(words):
+                flow = name in {"Red Blood Cells", "Pus Cells"} and _FLOW_CYTOMETRY.search(words)
+                return f"{name}, Flow Cytometry{URINE_SUFFIX}" if flow else f"{name}{URINE_SUFFIX}"
+    base = re.sub(r"\s+", " ", _URINE_NAME_NOISE.sub(" ", key)).strip(" -,/")
+    return f"{_display_name_from_key(base or key)}{URINE_SUFFIX}"
 
 
-def normalize_test_name(raw: str | None) -> str:
+def _blood_name(raw_text: str, key: str) -> str:
+    return _glucose_name(key) or _normalize_test_name_from_key(raw_text, key)
+
+
+def normalize_test_name(raw: str | None, *, urine: bool | None = None) -> str:
+    """The one name a test's readings share across reports.
+
+    `urine` says which specimen the reading is from when the caller knows better than the
+    name does (see normalize_record); left out, the name alone decides.
+    """
     if raw is None:
         return "Unknown Test"
 
@@ -770,9 +932,30 @@ def normalize_test_name(raw: str | None) -> str:
         return "Unknown Test"
 
     key = _normalize_test_map_key(raw_text)
-    if is_urine_specimen(raw_text):
-        return _urine_name(key, _normalize_test_name_from_key(raw_text, key))
-    return _glucose_name(key) or _normalize_test_name_from_key(raw_text, key)
+    if urine is None:
+        urine = is_urine_specimen(raw_text) or _blood_name(raw_text, key).endswith(URINE_SUFFIX)
+    return _urine_name(raw_text, key) if urine else _blood_name(raw_text, key)
+
+
+# Microscopy counts per high- or low-power field come from urine (or stool), never from blood.
+_PER_FIELD_UNIT = re.compile(r"/\s*[hl]\.?p\.?f\b|\bper\s+[hl]pf\b", re.IGNORECASE)
+_SINGLE_NUMBER = re.compile(r"^\s*(?:[<>]=?|[≤≥])?\s*\d[\d,]*(?:\.\d+)?\s*$")
+
+
+def is_urine_reading(raw_name: str, category: str, result: Any, unit: Any) -> bool:
+    """Whether a row is a urine reading, from its name, unit, result and section heading.
+
+    Names on a urine panel often leave the specimen out ('RBC', 'Glucose', 'Protein'),
+    and a section heading can be wrong: total RBC at 4.21 million/cumm is blood even
+    under a Urinalysis heading, while 'RBC: Nil /hpf' is urine under any heading.
+    """
+    blood_name = normalize_test_name(raw_name, urine=False)
+    if is_urine_specimen(raw_name) or blood_name.endswith(URINE_SUFFIX) or _PER_FIELD_UNIT.search(str(unit or "")):
+        return True
+    if category != "Urinalysis":
+        return False
+    known_blood_test = blood_name in TEST_CATEGORIES and blood_name not in _MEASURED_IN_URINE_TOO
+    return not (known_blood_test and _SINGLE_NUMBER.match(str(result or "")))
 
 
 _GLUCOSE_WORDS = {"glucose", "sugar"}
@@ -1048,7 +1231,16 @@ def _category_from_test_hint(test_name: str | None) -> str | None:
     return None
 
 
+def _known_category(canonical_name: str | None) -> str | None:
+    if canonical_name and canonical_name.endswith(URINE_SUFFIX):
+        return "Urinalysis"
+    return TEST_CATEGORIES.get(canonical_name or "")
+
+
 def resolve_category(categories: list[str], canonical_name: str | None = None) -> str:
+    known = _known_category(canonical_name)
+    if known:
+        return known
     hinted = _category_from_test_hint(canonical_name)
     if hinted:
         return hinted
@@ -1074,18 +1266,43 @@ def resolve_category(categories: list[str], canonical_name: str | None = None) -
 _NOT_A_FINDING = re.compile(r"blood\s*group|\babo\b|\brh\b|rhesus|\brh\s*factor|\brh\s*type", re.IGNORECASE)
 
 
+# A result saying nothing was found. It can be expected or not, but never too low or too high.
+_NOTHING_FOUND = re.compile(
+    r"^\s*(?:nil|none|negative|neg|absent|not\s+detected|not\s+present|not\s+seen|none\s+seen|no\s+growth|non[-\s]?reactive)\s*\.?\s*$",
+    re.IGNORECASE,
+)
+_CELL_COUNT_RESULT = re.compile(r"\d|occasional|few|plenty|many|numerous|loaded|full\s+field", re.IGNORECASE)
+
+
+def _is_dipstick_leucocytes(raw_name: str, result: Any, unit: Any) -> bool:
+    """'Leucocytes: Negative' on a dipstick tests for esterase; it is not a pus-cell count."""
+    if re.search(r"pus|wbc|white|microscop|flow", raw_name, re.IGNORECASE) or _PER_FIELD_UNIT.search(str(unit or "")):
+        return False
+    return not _CELL_COUNT_RESULT.search(str(result or ""))
+
+
 def normalize_record(record: dict[str, Any]) -> dict[str, Any]:
     normalized = dict(record)
 
     raw_name = normalized.get("Original_Test_Name") or normalized.get("Test_Name") or ""
     raw_name_text = str(raw_name).strip()
 
+    heading = canonicalize_category(normalized.get("Test_Category"))
+    result, unit = normalized.get("Result"), normalized.get("Unit")
+    urine = bool(raw_name_text) and is_urine_reading(raw_name_text, heading, result, unit)
+    name = normalize_test_name(raw_name_text, urine=urine)
+    if name == f"Pus Cells{URINE_SUFFIX}" and _is_dipstick_leucocytes(raw_name_text, result, unit):
+        name = f"Leucocyte Esterase{URINE_SUFFIX}"
+
     normalized["Original_Test_Name"] = raw_name_text or None
-    normalized["Test_Name"] = normalize_test_name(raw_name_text)
-    normalized["Test_Category"] = canonicalize_category(normalized.get("Test_Category"))
+    normalized["Test_Name"] = name
+    # A heading put under Urinalysis is kept only for a urine reading: see is_urine_reading.
+    normalized["Test_Category"] = _known_category(name) or heading
     normalized["Status"] = normalize_status(normalized.get("Status"))
     if _NOT_A_FINDING.search(raw_name_text):
         normalized["Status"] = STATUS_NOT_APPLICABLE
+    elif normalized["Status"] in {STATUS_LOW, STATUS_HIGH} and _NOTHING_FOUND.match(str(result or "")):
+        normalized["Status"] = STATUS_NORMAL  # "Nil" leucocytes against a 1-2 range is not "Low"
 
     existing_aliases = _coerce_aliases(normalized.get("Aliases"))
     normalized["Aliases"] = _unique_strings(existing_aliases + [raw_name_text, normalized.get("Test_Name")])
@@ -1172,7 +1389,9 @@ def deduplicate_findings(
             + raw_names
         )
 
-        canonical_name = normalize_test_name(pick_canonical_name(raw_names))
+        # Each row's name already carries its specimen (normalize_record); naming again from the
+        # raw names would put a urine 'RBC' back under the blood count.
+        canonical_name = pick_canonical_name([str(row.get("Test_Name") or "") for row in all_rows])
         canonical_category = resolve_category(
             [str(row.get("Test_Category") or "Other") for row in all_rows],
             canonical_name=canonical_name,

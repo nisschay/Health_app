@@ -210,6 +210,19 @@ def test_backfill_fills_only_reports_without_findings_and_is_idempotent(db):
     assert db.query(ReportFinding).count() == 2, "rebuilding replaces rows, never duplicates them"
 
 
+def test_backfill_rebuilds_reports_from_an_older_normaliser(db):
+    """A normaliser change must reach stored reports at the next start, not only new uploads."""
+    _seed_study(db, reports=2)
+    old = db.query(Report).first()
+    old.normalization_version = NORMALIZATION_VERSION - 1
+    db.query(ReportFinding).filter(ReportFinding.report_id == old.id).update({"canonical_test": "stale name"})
+    db.commit()
+    assert backfill_findings(db) == (1, 1)
+    assert db.query(ReportFinding).filter(ReportFinding.canonical_test == "stale name").count() == 0
+    assert {r.normalization_version for r in db.query(Report)} == {NORMALIZATION_VERSION}
+    assert backfill_findings(db) == (0, 0)
+
+
 def test_trend_is_one_indexed_select(engine, db):
     requester, profile, _ = _seed_study(db, reports=3)
     profile_id = profile.id
