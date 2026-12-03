@@ -132,3 +132,10 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* With Ask open on a wide screen, the page moves aside so the panel covers nothing. */
+@media (min-width: 80rem) {
+  html[data-ask-open] [data-slot="app-content"] {
+    margin-right: 28rem;
+  }
+}
