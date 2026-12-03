@@ -56,6 +56,7 @@ export function toReading(r: MedicalRecord) {
     negative: r.Status?.toLowerCase() === "negative",
     lab: r.Lab_Name ?? null,
     file: r.Source_Filename ?? null,
+    printedName: r.Original_Test_Name ?? null,
   };
 }
 export type Reading = ReturnType<typeof toReading>;
