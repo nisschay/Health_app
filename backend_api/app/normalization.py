@@ -12,7 +12,7 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 # Bump when normalisation output changes shape; the backfill re-normalises older rows.
-NORMALIZATION_VERSION = 7
+NORMALIZATION_VERSION = 8
 
 CANONICAL_CATEGORIES = [
     "Haematology",
@@ -1267,8 +1267,10 @@ _NOT_A_FINDING = re.compile(r"blood\s*group|\babo\b|\brh\b|rhesus|\brh\s*factor|
 
 
 # A result saying nothing was found. It can be expected or not, but never too low or too high.
+# Labs often print their flag beside it ("Nil L", "Nil *"), so a trailing flag is allowed.
 _NOTHING_FOUND = re.compile(
-    r"^\s*(?:nil|none|negative|neg|absent|not\s+detected|not\s+present|not\s+seen|none\s+seen|no\s+growth|non[-\s]?reactive)\s*\.?\s*$",
+    r"^\s*(?:nil|none|negative|neg|absent|not\s+detected|not\s+present|not\s+seen|none\s+seen|no\s+growth|non[-\s]?reactive)"
+    r"\s*\.?\s*(?:\(?\s*(?:h|l|hi|lo|high|low|\*+)\s*\)?)?\s*$",
     re.IGNORECASE,
 )
 _CELL_COUNT_RESULT = re.compile(r"\d|occasional|few|plenty|many|numerous|loaded|full\s+field", re.IGNORECASE)
