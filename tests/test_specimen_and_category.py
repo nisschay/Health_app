@@ -68,7 +68,7 @@ def test_dipstick_leucocytes_are_not_a_pus_cell_count(raw, unit, result, name):
     assert _only(_row(raw, result, unit, "Urinalysis"))[0] == name
 
 
-@pytest.mark.parametrize("result", ["Nil", "NIL", "Negative", "Absent", "Not Detected", "none seen"])
+@pytest.mark.parametrize("result", ["Nil", "NIL", "Negative", "Absent", "Not Detected", "none seen", "Nil L", "Nil (L)", "Nil *"])
 def test_nothing_found_is_never_low(result):
     assert _only(_row("Leucocyte (Urine)", result, "/HPF", "Urinalysis", "1-2", status="Low"))[2] == "Normal"
 
