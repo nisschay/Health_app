@@ -7,9 +7,9 @@ import { CriticalAlert } from "./ui";
 
 const segments = (s: ReturnType<typeof summariseStudy>) =>
   [
-    { n: s.critical, label: "critical", dot: "bg-red-500" },
-    { n: s.attention - s.critical, label: s.critical ? "other flags" : "outside range", dot: "bg-amber-500" },
-    { n: s.inRange, label: "in range", dot: "bg-emerald-500" },
+    { n: s.critical, label: "critical", dot: "bg-red-500/80" },
+    { n: s.attention - s.critical, label: s.critical ? "other flags" : "outside range", dot: "bg-amber-600/75 dark:bg-amber-400/75" },
+    { n: s.inRange, label: "in range", dot: "bg-emerald-700/60 dark:bg-emerald-400/65" },
     { n: s.unknown, label: "no range to compare", dot: "bg-muted-foreground/40" },
   ].filter((x) => x.n > 0);
 
@@ -19,7 +19,7 @@ export function CountBar({ tests, className }: { tests: TestSummary[]; className
   const parts = segments(s);
   return (
     <div className={cn("grid gap-2", className)}>
-      <div className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+      <div className="flex h-1 gap-0.5 overflow-hidden rounded-sm bg-muted" aria-hidden="true">
         {parts.map((p) => (
           <span key={p.label} className={p.dot} style={{ flex: p.n }} />
         ))}
@@ -37,7 +37,7 @@ export function CountBar({ tests, className }: { tests: TestSummary[]; className
 }
 
 /** The one-line answer for a study, the counts behind it, and any result the lab marked critical. */
-export default function StudySummary({ tests, base, label }: { tests: TestSummary[]; base: string; label?: string }) {
+export default function StudySummary({ tests, base }: { tests: TestSummary[]; base: string }) {
   const s = summariseStudy(tests);
   const moves = [
     [s.backInRange, "back in range"],
@@ -60,7 +60,7 @@ export default function StudySummary({ tests, base, label }: { tests: TestSummar
       />
       <Card className="gap-4">
         <CardHeader>
-          <CardDescription>{label ?? "The most recent reading of each test"}</CardDescription>
+          <CardDescription>The most recent reading of each test</CardDescription>
           <CardTitle className="text-xl md:text-2xl">{studyHeadline(s)}</CardTitle>
         </CardHeader>
         {s.total > 0 && (

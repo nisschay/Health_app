@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { ChevronRight, Search } from "lucide-react";
-import { groupByCategory, type TestSummary } from "@/lib/results";
+import { groupByCategory, orderForAttention, type TestSummary } from "@/lib/results";
 import { displayTestName } from "@/lib/format";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -10,23 +10,23 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import ResultRow from "./ResultRow";
 import { SectionHead } from "./ui";
 
-export default function AllResults({ tests, base }: { tests: TestSummary[]; base: string }) {
+export default function AllResults({ tests, base, report = false }: { tests: TestSummary[]; base: string; report?: boolean }) {
   const [query, setQuery] = useState("");
   // Which categories are open. While searching, every category with a match is open instead.
   const [open, setOpen] = useState<Set<string>>(() => new Set());
-  const groups = groupByCategory(
-    tests.filter((t) =>
-      [t.name, displayTestName(t.name), t.category, ...t.printedNames].some((n) =>
-        n.toLowerCase().includes(query.trim().toLowerCase()),
-      ),
+  const term = query.trim().toLowerCase();
+  const matching = tests.filter((t) =>
+    [t.name, displayTestName(t.name), t.category, ...t.printedNames].some((n) =>
+      n.toLowerCase().includes(term),
     ),
-  ).sort((a, b) => b.attention - a.attention || a.category.localeCompare(b.category));
-  const searching = query.trim().length > 0;
-  const matches = groups.reduce((n, g) => n + g.tests.length, 0);
+  );
+  const groups = report ? [] : groupByCategory(matching)
+    .sort((a, b) => b.attention - a.attention || a.category.localeCompare(b.category));
+  const searching = term.length > 0;
   const firstOpen = !searching && open.size === 0 ? groups[0]?.category : undefined;
   return (
     <section id="all-results" className="scroll-mt-20">
-      <SectionHead title="All results" count={searching ? matches : tests.length}>
+      <SectionHead title="All results" count={matching.length}>
         <div className="relative w-full sm:w-64" role="search">
           <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -49,6 +49,13 @@ export default function AllResults({ tests, base }: { tests: TestSummary[]; base
         </div>
       </SectionHead>
       <Card className="gap-0 py-0">
+        {report && matching.length > 0 && (
+          <ul className="divide-y">
+            {orderForAttention(matching).map((test) => (
+              <ResultRow key={test.name} test={test} base={base} report />
+            ))}
+          </ul>
+        )}
         <div className="divide-y">
           {groups.map((g) => (
             <Collapsible
@@ -114,7 +121,7 @@ export default function AllResults({ tests, base }: { tests: TestSummary[]; base
               </CollapsibleContent>
             </Collapsible>
           ))}
-          {!groups.length && (
+          {!matching.length && (
             <p className="p-6 text-sm text-muted-foreground">
               {searching
                 ? `No test matches "${query.trim()}". Try a shorter word, or the name printed on the report.`

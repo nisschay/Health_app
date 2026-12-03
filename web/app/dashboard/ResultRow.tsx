@@ -68,27 +68,58 @@ export function RangeViz({ t }: { t: TestSummary }) {
 }
 
 /** The previous reading, only when it can honestly be compared with the latest (same kind of value, same unit). */
-export function comparablePrevious(t: TestSummary) {
-  const r = t.latest,
-    p = t.previous;
-  if (!p) return null;
-  const bothNumbers = p.value !== null && r.value !== null && p.unit === r.unit;
-  const bothText = p.value === null && r.value === null;
-  return bothNumbers || bothText ? p : null;
+export function comparablePrevious(t: TestSummary, includeOlder = false) {
+  const compatible = (reading: TestSummary["latest"]) =>
+    t.latest.value === null
+      ? reading.value === null
+      : reading.value !== null && reading.unit === t.latest.unit;
+  if (t.previous && compatible(t.previous)) return t.previous;
+  return includeOlder ? t.readings.slice(0, -2).reverse().find(compatible) ?? null : null;
 }
 
 export default function ResultRow({
   test: t,
   base,
   compact = false,
+  report = false,
 }: {
   test: TestSummary;
   base: string;
   compact?: boolean;
+  report?: boolean;
 }) {
   const r = t.latest;
   const numeric = r.value !== null;
-  const prev = comparablePrevious(t);
+  const prev = comparablePrevious(t, report);
+  if (report) {
+    return (
+      <li className="@container">
+        <a
+          href={`${base}&test=${encodeURIComponent(t.name)}`}
+          className="grid grid-cols-2 items-start gap-x-4 gap-y-3 px-4 py-4 hover:bg-muted/50 focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring @3xl:grid-cols-[minmax(0,1.4fr)_0.8fr_1fr_1fr_auto] @3xl:px-5"
+        >
+          <span className="min-w-0">
+            <span className="block font-semibold [overflow-wrap:anywhere]">{displayTestName(t.name)}</span>
+            <StatusChip className="mt-1.5" status={r.status} numeric={numeric} valueText={r.valueText} negative={r.negative || (!numeric && r.status === "normal")} />
+          </span>
+          <span className="min-w-0 text-right font-semibold tabular-nums [overflow-wrap:anywhere] @3xl:text-left">
+            {r.valueText}{r.unit && <span className="ml-1 text-xs font-normal text-muted-foreground">{r.unit}</span>}
+          </span>
+          <span className="min-w-0 text-sm [overflow-wrap:anywhere]">
+            <span className="block text-xs text-muted-foreground">Previous reading</span>
+            {prev
+              ? <>{prev.valueText} {prev.unit}<span className="block text-xs text-muted-foreground">{formatDate(prev.date)}</span></>
+              : t.previous ? "Different value type or unit" : "No earlier reading"}
+          </span>
+          <span className="min-w-0 text-sm [overflow-wrap:anywhere]">
+            <span className="block text-xs text-muted-foreground">Lab&apos;s range</span>
+            {r.rangeText === "N/A" ? "No range given" : r.rangeText}
+          </span>
+          <ChevronRight className="hidden size-4 self-center text-primary @3xl:block" aria-hidden="true" />
+        </a>
+      </li>
+    );
+  }
   const history =
     t.readings.length > 2
       ? `${t.readings.length} readings`

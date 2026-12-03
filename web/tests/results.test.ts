@@ -6,7 +6,7 @@ import {
   formatDate,
   formatUnit,
 } from "../lib/format";
-import { summariseTests, summariseStudy, parseRefRange } from "../lib/results";
+import { summariseTests, summariseReportTests, summariseStudy, parseRefRange } from "../lib/results";
 import type { MedicalRecord } from "../lib/api";
 const row = (
   value: number,
@@ -39,6 +39,20 @@ describe("report formatting", () => {
   });
 });
 describe("latest readings and verdicts", () => {
+  it("keeps the selected report's value and compares it only with earlier dated readings", () => {
+    const current = { ...row(22, "2025-02-01", "High"), Source_Filename: "selected.pdf" };
+    const records = [
+      row(15, "2025-01-01", "Normal"),
+      current,
+      { ...row(30, "2025-02-01", "High"), Source_Filename: "same-day.pdf" },
+      row(17, "2025-03-01", "Normal"),
+      row(50, "unknown", "Critical"),
+    ];
+    const [test] = summariseReportTests(records, [current]);
+    expect(test?.latest).toMatchObject({ value: 22, file: "selected.pdf", status: "high" });
+    expect(test?.readings.map((reading) => reading.value)).toEqual([15, 22]);
+  });
+
   it("counts only the latest reading", () => {
     const t = summariseTests([
       row(30, "2025-01-01", "High"),
