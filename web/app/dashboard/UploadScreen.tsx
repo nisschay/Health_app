@@ -10,6 +10,7 @@ import {
 } from "@/lib/api";
 import type { UploadJobState } from "./useUploadJob";
 import { formatFileSize } from "./helpers";
+import { displayStudyName } from "@/lib/format";
 import { Check, FileText, Loader2, Upload, X } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -355,7 +356,7 @@ export default function UploadScreen({
                 <div className="min-w-0">
                   <p className="text-sm text-muted-foreground">Adding to</p>
                   <p className="font-medium">
-                    {selected.full_name} · {studies.find((x) => x.id === study)?.name ?? "a new study"}
+                    {selected.full_name} · {displayStudyName(studies.find((x) => x.id === study)?.name ?? "a new study")}
                   </p>
                 </div>
                 <Button type="button" variant="outline" size="sm" onClick={() => setEditing(true)}>
@@ -468,7 +469,7 @@ export default function UploadScreen({
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                     {studies.map((s) => (
                       <Choice key={s.id} selected={study === s.id} onClick={() => setStudy(s.id)}>
-                        <span className="font-medium">{s.name}</span>
+                        <span className="font-medium">{displayStudyName(s.name)}</span>
                         <span className="text-xs text-muted-foreground">{s.report_count} reports</span>
                       </Choice>
                     ))}
@@ -512,7 +513,9 @@ export default function UploadScreen({
                   <Upload className="size-5 text-muted-foreground" />
                 </span>
                 <span className="font-medium">Drop PDF reports here, or choose files</span>
-                <span className="text-xs text-muted-foreground">The PDF itself is not kept after it is read. Only the results are stored.</span>
+                <span className="text-xs text-muted-foreground">
+                  The PDF itself is not kept. The results, file name and lab details are saved to your account.
+                </span>
                 <input
                   className="sr-only"
                   type="file"
@@ -588,13 +591,18 @@ export default function UploadScreen({
               </Collapsible>
               <div className="flex items-start gap-3 rounded-lg border p-4">
                 <Checkbox id="consent" checked={consent} onCheckedChange={(v) => setConsent(v === true)} className="mt-0.5" />
-                <Label htmlFor="consent" className="block text-sm leading-relaxed font-normal">
-                  I have permission to upload these reports. I understand their text is sent to an AI service (Groq or
-                  Google Gemini) to be read, and that the results are not medical advice.{" "}
-                  <a className="underline underline-offset-4" href="/privacy">
-                    How your data is handled
-                  </a>
-                </Label>
+                <div className="grid gap-1">
+                  <Label htmlFor="consent" className="text-sm leading-relaxed">
+                    I have permission to upload these reports
+                  </Label>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    Their text is sent to an AI service (Groq or Google Gemini) to be read. The results are not medical
+                    advice.{" "}
+                    <a className="underline underline-offset-4" href="/privacy" target="_blank" rel="noreferrer">
+                      How your data is handled (opens in a new tab)
+                    </a>
+                  </p>
+                </div>
               </div>
               <div className="grid gap-2">
                 <Button size="lg" className="w-full" disabled={!!missing || pending}>

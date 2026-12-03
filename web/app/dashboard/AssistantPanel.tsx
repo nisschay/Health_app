@@ -3,6 +3,7 @@ import { useState, useRef, useEffect } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { sendChatMessage, type ChatTurn } from "@/lib/api";
+import { displayTestName } from "@/lib/format";
 import { chatTarget, createChatMessageId, splitAssistantResponseForSources } from "./helpers";
 import { Loader2, MessageCircle, RotateCcw, Send, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -46,8 +47,9 @@ export default function AssistantPanel({
   const lastAnswer = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const first = person.split(" ")[0];
+  const testName = test && displayTestName(test);
   const suggestions = [
-    test ? `What changed in ${test}?` : "Which results need attention?",
+    testName ? `What changed in ${testName}?` : "Which results need attention?",
     "What changed since the last report?",
     "What should I ask the doctor?",
   ];
@@ -85,7 +87,7 @@ export default function AssistantPanel({
           <SheetTrigger asChild>
             <button className="flex h-11 items-center gap-2 rounded-md border border-input bg-muted/40 px-3 text-left text-sm text-muted-foreground transition-colors hover:bg-muted">
               <MessageCircle className="size-4" aria-hidden="true" />
-              {test ? `Ask about ${test}` : `Ask about ${first}'s results`}
+              {testName ? `Ask about ${testName}` : `Ask about ${first}'s results`}
             </button>
           </SheetTrigger>
           <div className="hidden flex-wrap gap-2 sm:flex">
@@ -99,7 +101,7 @@ export default function AssistantPanel({
       </Card>
         <SheetContent className="flex h-dvh w-full flex-col gap-0 sm:max-w-lg">
           <SheetHeader className="border-b">
-            <SheetTitle>{test ? `Ask about ${test}` : `Ask about ${first}'s results`}</SheetTitle>
+            <SheetTitle>{testName ? `Ask about ${testName}` : `Ask about ${first}'s results`}</SheetTitle>
             <SheetDescription>
               Uses {first}&apos;s reports in {scope}. Answers can be wrong and are not medical advice.
             </SheetDescription>
@@ -183,7 +185,7 @@ export default function AssistantPanel({
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
                     void send(question);
                   }
@@ -203,10 +205,11 @@ export default function AssistantPanel({
                 onClick={() => {
                   setHistory([]);
                   setError("");
+                  setQuestion("");
                   session.current = createChatMessageId("session");
                 }}
               >
-                <RotateCcw /> Clear conversation
+                <RotateCcw /> Start a new chat
               </Button>
             )}
           </form>

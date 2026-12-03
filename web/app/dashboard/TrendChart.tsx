@@ -39,7 +39,7 @@ export default function TrendChart({ test }: { test: TestSummary }) {
       <div
         className="h-72 w-full"
         role="img"
-        aria-label={`${test.name} over time. Every reading is listed in the table below.`}
+        aria-label={`${test.name} over time. Every reading is listed below the chart.`}
       >
         <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 640, height: 288 }}>
           <ComposedChart
@@ -109,26 +109,7 @@ export default function TrendChart({ test }: { test: TestSummary }) {
                 return (
                   <g
                     key={payload.time}
-                    tabIndex={0}
-                    onKeyDown={(event) => {
-                      if (!["ArrowLeft", "ArrowRight"].includes(event.key))
-                        return;
-                      event.preventDefault();
-                      const points = Array.from(
-                        event.currentTarget
-                          .closest("svg")
-                          ?.querySelectorAll<SVGElement>('g[tabindex="0"]') ??
-                          [],
-                      );
-                      const index = points.indexOf(event.currentTarget);
-                      points[
-                        (index +
-                          (event.key === "ArrowRight" ? 1 : -1) +
-                          points.length) %
-                          points.length
-                      ]?.focus();
-                    }}
-                    aria-label={`${formatDate(payload.date)}, ${payload.valueText} ${payload.unit}, ${payload.status}`}
+                    aria-hidden="true"
                   >
                     <title>
                       {formatDate(payload.date)}: {payload.valueText}{" "}

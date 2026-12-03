@@ -99,6 +99,7 @@ export default function StudyActions({
             >
               <DialogHeader>
                 <DialogTitle>Rename study</DialogTitle>
+                <DialogDescription>A study keeps related reports together, such as one person&apos;s yearly check-ups.</DialogDescription>
               </DialogHeader>
               <div className="grid gap-2">
                 <Label htmlFor="study-name">Study name</Label>

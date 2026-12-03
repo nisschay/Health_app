@@ -61,7 +61,7 @@ export default function BackendWakeupOverlay() {
 
   return (
     <div
-      className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full border bg-popover px-4 py-2 text-sm shadow-lg"
+      className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-50 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-full border bg-popover py-1 pr-1 pl-4 text-sm shadow-lg"
       role="status"
       aria-live="polite"
     >
@@ -69,11 +69,11 @@ export default function BackendWakeupOverlay() {
       <span>Waking up the server. This can take a minute.</span>
       <button
         type="button"
-        className="rounded-full p-1 text-muted-foreground hover:bg-muted"
+        className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
         aria-label="Dismiss"
         onClick={() => setDismissed(true)}
       >
-        <X className="size-3.5" />
+        <X className="size-4" />
       </button>
     </div>
   );

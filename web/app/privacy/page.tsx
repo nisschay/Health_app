@@ -1,6 +1,7 @@
 import Brand from "../Brand";
 import type { Metadata } from "next";
 import Link from "next/link";
+import BackLink from "./BackLink";
 
 export const metadata: Metadata = {
   title: "Privacy and data | LabTrail",
@@ -20,9 +21,7 @@ export default function PrivacyPage() {
         </div>
       </header>
       <main className="mx-auto max-w-3xl px-6 py-10 text-[15px] leading-relaxed [&_h2]:mt-8 [&_h2]:mb-2 [&_h2]:text-lg [&_h2]:font-semibold [&_li]:mt-2 [&_p]:text-muted-foreground [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:text-muted-foreground [&_strong]:text-foreground">
-        <Link href="/dashboard" className="text-sm text-muted-foreground hover:text-foreground">
-          ← Back to the app
-        </Link>
+        <BackLink />
         <h1 className="mt-4 text-3xl font-semibold tracking-tight">Privacy and your data</h1>
         <p className="mt-1 text-sm">Last updated 3 December 2026</p>
 

@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -25,6 +25,13 @@ export function ThemePicker() {
       ? "system"
       : localStorage.getItem(THEME_KEY) || "system",
   );
+  useEffect(() => {
+    if (theme !== "system") return;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const follow = () => applyTheme("system");
+    media.addEventListener("change", follow);
+    return () => media.removeEventListener("change", follow);
+  }, [theme]);
   return (
     <div className="grid gap-2">
       <Label htmlFor="theme">Theme</Label>

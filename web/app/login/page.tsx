@@ -2,7 +2,7 @@
 import Brand from "../Brand";
 import { Eye, EyeOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
@@ -38,6 +38,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const displayNameInputRef = useRef<HTMLInputElement>(null);
@@ -55,8 +56,8 @@ export default function LoginPage() {
   function handleModeChange(nextMode: "login" | "register") {
     setMode(nextMode);
     setDisplayName("");
-    setEmail("");
     setPassword("");
+    setInfo(null);
     setError(null);
     setShowPassword(false);
   }
@@ -130,7 +131,8 @@ export default function LoginPage() {
             Add the PDF from the lab. See what is outside the normal range, how it has changed, and what to ask the
             doctor.
           </p>
-          <Card className="max-w-sm">
+          <Card className="max-w-sm gap-2">
+            <p className="px-6 text-xs font-medium text-muted-foreground">Example</p>
             <CardContent className="flex items-center justify-between gap-4">
               <div>
                 <div className="font-medium">Average blood sugar</div>
@@ -152,12 +154,13 @@ export default function LoginPage() {
       </section>
 
       <section className="flex flex-col items-center justify-center gap-6 p-6">
-        <div className="lg:hidden">
+        <div className="grid justify-items-center gap-2 text-center lg:hidden">
           <Brand />
+          <p className="max-w-xs text-sm text-muted-foreground">Follow your family&apos;s lab results over time.</p>
         </div>
         <Card className="w-full max-w-sm">
           <CardHeader>
-            <CardTitle className="text-xl">{mode === "login" ? "Welcome back" : "Create your account"}</CardTitle>
+            <h1 className="text-xl leading-snug font-medium">{mode === "login" ? "Welcome back" : "Create your account"}</h1>
             <CardDescription>
               {mode === "login" ? "Sign in to see your family's reports." : "It takes less than a minute."}
             </CardDescription>
@@ -229,7 +232,7 @@ export default function LoginPage() {
                         setIsPending(true);
                         try {
                           await sendPasswordResetEmail(auth, emailInputRef.current.value);
-                          setError(
+                          setInfo(
                             "If an account uses this email, a reset link is on its way. Check your inbox and spam folder.",
                           );
                         } catch {
@@ -276,6 +279,11 @@ export default function LoginPage() {
               {error && (
                 <p className="text-sm text-destructive" role="alert">
                   {error}
+                </p>
+              )}
+              {info && (
+                <p className="text-sm text-muted-foreground" role="status">
+                  {info}
                 </p>
               )}
               <Button disabled={isPending} type="submit">

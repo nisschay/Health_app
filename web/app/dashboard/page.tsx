@@ -15,7 +15,7 @@ import {
   type ReportJob,
 } from "@/lib/api";
 import { summariseTests, summariseStudy, doctorList } from "@/lib/results";
-import { formatDate } from "@/lib/format";
+import { displayStudyName, displayTestName, formatDate } from "@/lib/format";
 import { parseMedicalDate } from "@/lib/medicalDate";
 import AppShell from "./AppShell";
 import HomeScreen from "./HomeScreen";
@@ -28,7 +28,8 @@ import AccountScreen from "./AccountScreen";
 import VerifyEmailPanel from "./VerifyEmailPanel";
 import { LoadingCards, Disclaimer } from "./ui";
 import { toast } from "sonner";
-import { ChevronDown, ClipboardCopy, FileDown, FileSpreadsheet, Upload } from "lucide-react";
+import { ChevronDown, ClipboardCopy, FileDown, FileSpreadsheet, Stethoscope, Upload } from "lucide-react";
+import DoctorBrief from "./DoctorBrief";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -58,6 +59,7 @@ export default function DashboardPage() {
   const [loadingResult, setLoadingResult] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState("");
+  const [briefOpen, setBriefOpen] = useState(false);
   const navigate = useCallback((url: string) => {
     window.history.replaceState({ ...window.history.state, scrollY: window.scrollY }, "");
     window.history.pushState(null, "", url);
@@ -227,7 +229,7 @@ export default function DashboardPage() {
   const person =
     personGroup?.full_name || analysis?.patient_info.name || "Your";
   const studyName =
-    studyInfo?.name || `Report of ${formatDate(analysis?.patient_info.date)}`;
+    (studyInfo?.name && displayStudyName(studyInfo.name)) || `Report of ${formatDate(analysis?.patient_info.date)}`;
   const reportTitle = reportRecords
     ? `Lab report · ${formatDate(reportRecords[0]?.Test_Date)}`
     : null;
@@ -273,7 +275,7 @@ export default function DashboardPage() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `LabTrail-results.${kind === "pdf" ? "pdf" : "xlsx"}`;
+      a.download = `LabTrail ${studyTitle} ${new Date().toISOString().slice(0, 10)}.${kind === "pdf" ? "pdf" : "xlsx"}`.replace(/[\\/:*?"<>|]/g, "-");
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) {
@@ -323,7 +325,7 @@ export default function DashboardPage() {
       /
     </span>
   );
-  const pageLabel = selectedTest?.name || reportTitle || studyTitle;
+  const pageLabel = (selectedTest && displayTestName(selectedTest.name)) || reportTitle || studyTitle;
   const title =
     view === "upload" ? (
       <span className="font-medium">Add reports</span>
@@ -377,6 +379,9 @@ export default function DashboardPage() {
                 </a>
               </DropdownMenuItem>
             )}
+            <DropdownMenuItem onSelect={() => setBriefOpen(true)}>
+              <Stethoscope /> Doctor brief
+            </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => void download("pdf")}>
               <FileDown /> Download summary (PDF)
             </DropdownMenuItem>
@@ -399,6 +404,17 @@ export default function DashboardPage() {
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        <DoctorBrief
+          key={target + (report ?? "")}
+          open={briefOpen}
+          onOpenChange={setBriefOpen}
+          person={person}
+          studyTitle={reportTitle ?? studyTitle}
+          tests={tests}
+          latestDate={stats.latestReportDate}
+          exporting={exporting}
+          onPdf={() => void download("pdf")}
+        />
         {study && (
           <StudyActions
             id={study}
@@ -476,7 +492,7 @@ export default function DashboardPage() {
             <div className="grid gap-6">
               {selectedTest
                 ? heading(
-                    selectedTest.name,
+                    displayTestName(selectedTest.name),
                     `${who} · ${selectedTest.category}${selectedTest.printedNames.length ? ` · On the report as ${selectedTest.printedNames.join(", ")}` : ""}`,
                   )
                 : reportRecords

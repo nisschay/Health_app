@@ -3,7 +3,7 @@
 import { useAuth } from "@/lib/auth-context";
 import { ThemePicker } from "./ThemePicker";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useState } from "react";
@@ -78,20 +78,20 @@ export default function AccountScreen({
       </div>
       <Card>
         <CardHeader>
-          <CardTitle>You</CardTitle>
+          <CardTitle>Sign-in</CardTitle>
           <CardDescription>
-            Signed in with {user?.providerData.some((p) => p.providerId === "google.com") ? "Google" : "email"}
+            Signed in with {user?.providerData.some((p) => p.providerId === "google.com") ? "Google" : "email and password"}
           </CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-1 text-sm">
-          <p className="font-medium">{user?.displayName}</p>
-          <p className="text-muted-foreground">{user?.email}</p>
-        </CardContent>
-        <CardFooter>
+        <CardContent className="flex flex-wrap items-center justify-between gap-3 text-sm">
+          <div className="min-w-0">
+            <p className="font-medium">{user?.displayName}</p>
+            <p className="break-all text-muted-foreground">{user?.email}</p>
+          </div>
           <Button variant="outline" onClick={() => void logout()}>
             Sign out
           </Button>
-        </CardFooter>
+        </CardContent>
       </Card>
       <Card>
         <CardHeader>
@@ -103,20 +103,26 @@ export default function AccountScreen({
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle>Your data</CardTitle>
-          <CardDescription>Download every person, report, result and saved analysis as one file, or delete all of it.</CardDescription>
+          <CardTitle>Data and privacy</CardTitle>
+          <CardDescription>Everything stored about you: every person, report, result and saved analysis.</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm">Download a copy as one file.</p>
             <Button variant="outline" disabled={busy !== null} onClick={() => void handleDownload()}>
-              {busy === "export" ? "Preparing…" : "Download my data"}
+              {busy === "export" ? "Preparing…" : "Download my data (.json)"}
             </Button>
-            {!confirming && (
+          </div>
+          {!confirming && (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+              <p className="text-sm">
+                Delete your account and everything in it. <span className="text-muted-foreground">This cannot be undone.</span>
+              </p>
               <Button variant="destructive" disabled={busy !== null} onClick={() => setConfirming(true)}>
                 Delete my account
               </Button>
-            )}
-          </div>
+            </div>
+          )}
           {confirming && (
             <div className="grid gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-4">
               <Label htmlFor="confirm-delete" className="block leading-relaxed font-normal">

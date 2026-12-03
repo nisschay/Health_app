@@ -1,5 +1,6 @@
 import { summariseStudy, type TestSummary } from "@/lib/results";
 import { studyHeadline } from "@/lib/resultPresentation";
+import { displayTestName } from "@/lib/format";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { CriticalAlert } from "./ui";
@@ -48,7 +49,7 @@ export default function StudySummary({ tests, base, label }: { tests: TestSummar
       <CriticalAlert
         items={s.criticalTests.map((t) => ({
           key: t.name,
-          name: t.name,
+          name: displayTestName(t.name),
           href: `${base}&test=${encodeURIComponent(t.name)}`,
           valueText: t.latest.valueText,
           unit: t.latest.unit,

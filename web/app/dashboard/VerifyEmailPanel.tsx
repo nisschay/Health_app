@@ -3,7 +3,7 @@ import { useState } from "react";
 import { MailCheck } from "lucide-react";
 import Brand from "../Brand";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
 
 type Props = {
   email: string | null;
@@ -45,18 +45,18 @@ export default function VerifyEmailPanel({ email, onContinue, onResend, onSignOu
       <Card className="w-full max-w-md">
         <CardHeader>
           <MailCheck className="mb-2 size-8 text-muted-foreground" />
-          <CardTitle className="text-xl">Confirm your email</CardTitle>
+          <h1 className="text-xl leading-snug font-medium">Confirm your email</h1>
           <CardDescription>
-            We sent a link to <b className="text-foreground">{email ?? "your email address"}</b>. Open it, then come back
+            We sent a link to <b className="break-all text-foreground">{email ?? "your email address"}</b>. Open it, then come back
             and press Continue. Your health reports stay locked to you, so we need to know the address works.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-2">
           <Button disabled={busy !== null} onClick={() => void run("continue")}>
-            {busy === "continue" ? "Checking…" : "I have confirmed, continue"}
+            {busy === "continue" ? "Checking…" : "I've confirmed my email"}
           </Button>
           <Button variant="outline" disabled={busy !== null} onClick={() => void run("resend")}>
-            {busy === "resend" ? "Sending…" : "Send the email again"}
+            {busy === "resend" ? "Sending…" : "Resend the email"}
           </Button>
           {message && (
             <p className="text-sm text-muted-foreground" role="status">
@@ -66,7 +66,7 @@ export default function VerifyEmailPanel({ email, onContinue, onResend, onSignOu
         </CardContent>
         <CardFooter>
           <Button variant="link" className="px-0 text-muted-foreground" onClick={onSignOut}>
-            Sign out
+            Use a different email
           </Button>
         </CardFooter>
       </Card>

@@ -52,6 +52,23 @@ function CloseDrawerOnNavigate({ params }: { params: URLSearchParams }) {
   return null;
 }
 
+/** With the theme on "System" (the default), follow the device when it switches between light and dark. */
+function FollowSystemTheme() {
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const follow = () => {
+      let saved: string | null = null;
+      try {
+        saved = localStorage.getItem("health-app.theme");
+      } catch {}
+      if (!saved || saved === "system") document.documentElement.classList.toggle("dark", media.matches);
+    };
+    media.addEventListener("change", follow);
+    return () => media.removeEventListener("change", follow);
+  }, []);
+  return null;
+}
+
 /** The app frame: a sidebar with the people you look after, and a header for the current page. */
 export default function AppShell({
   name,
@@ -84,6 +101,7 @@ export default function AppShell({
         Skip to content
       </a>
       <CloseDrawerOnNavigate params={params} />
+      <FollowSystemTheme />
       <Sidebar>
         <SidebarHeader>
           <SidebarMenu>

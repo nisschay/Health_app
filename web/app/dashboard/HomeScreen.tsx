@@ -8,7 +8,7 @@ import {
   type AnalysisResponse,
 } from "@/lib/api";
 import { normalizeStatus, summariseTests } from "@/lib/results";
-import { formatDate, plural } from "@/lib/format";
+import { displayStudyName, displayTestName, formatDate, plural } from "@/lib/format";
 import { parseMedicalDate } from "@/lib/medicalDate";
 import { recentAttention } from "@/lib/resultPresentation";
 import { buildUserInitials, relationshipLabel } from "./helpers";
@@ -111,7 +111,7 @@ export default function HomeScreen({
       .map((t) => ({
         key: id + t.name,
         who: ownerOf(id)?.full_name,
-        name: t.name,
+        name: displayTestName(t.name),
         href: `?study=${id}&test=${encodeURIComponent(t.name)}`,
         valueText: t.latest.valueText,
         unit: t.latest.unit,
@@ -134,9 +134,10 @@ export default function HomeScreen({
 
   return (
     <div className="grid gap-8">
+      {critical.length > 0 && <CriticalAlert items={critical} />}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 tabIndex={-1} className="text-2xl font-semibold tracking-tight outline-none md:text-3xl">
+          <h1 tabIndex={-1} className="text-xl font-semibold tracking-tight outline-none md:text-2xl">
             Good {hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening"}, {first}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground md:text-base">
@@ -169,17 +170,18 @@ export default function HomeScreen({
               outside the lab&apos;s range, and follows each test over time.
             </CardDescription>
           </CardHeader>
-          <CardContent>
-            <ol className="grid gap-3 sm:grid-cols-3">
-              {["Add the PDFs from the lab", "See what is outside range", "Follow each test over time"].map((s, i) => (
-                <li key={s} className="flex items-center gap-3 rounded-lg border p-3 text-sm">
-                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted font-medium">
-                    {i + 1}
-                  </span>
-                  {s}
-                </li>
-              ))}
-            </ol>
+          <CardContent className="grid gap-2">
+            <p className="text-xs font-medium text-muted-foreground">What you will see, for example</p>
+            <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
+              <div className="min-w-0">
+                <div className="font-medium">HbA1c</div>
+                <div className="text-xs text-muted-foreground">12 Oct 2025 · Lab&apos;s range 4.0 to 5.6 · was 8.4</div>
+              </div>
+              <div className="text-right">
+                <div className="font-semibold tabular-nums">7.9 %</div>
+                <div className="text-xs font-medium text-amber-700 dark:text-amber-400">Above range</div>
+              </div>
+            </div>
           </CardContent>
           <CardFooter>
             <Button asChild>
@@ -191,7 +193,6 @@ export default function HomeScreen({
         </Card>
       ) : (
         <>
-          <CriticalAlert items={critical} />
           {failed.length > 0 && (
             <Alert>
               <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
@@ -205,7 +206,13 @@ export default function HomeScreen({
           )}
           <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
             <section className="grid content-start gap-4">
-              <SectionHead title="People" count={summary.profiles.length} />
+              <SectionHead title="People" count={summary.profiles.length}>
+                <Button variant="ghost" size="sm" asChild>
+                  <a href="?view=upload&newPerson=1">
+                    <UserPlus /> Add someone
+                  </a>
+                </Button>
+              </SectionHead>
               {summary.profiles.map((p) => {
                 const own = p.studies.filter((s) => s.report_count > 0);
                 return (
@@ -258,7 +265,7 @@ export default function HomeScreen({
                           <div key={study.id} className="grid gap-3 rounded-lg border p-4">
                             <div className="flex items-center justify-between gap-3">
                               <div className="min-w-0">
-                                <div className="truncate font-medium">{study.name}</div>
+                                <div className="truncate font-medium">{displayStudyName(study.name)}</div>
                                 <div className="text-xs text-muted-foreground">
                                   {plural(study.report_count, "report")} ·{" "}
                                   {study.range_start && study.range_end && study.range_start !== study.range_end
@@ -333,22 +340,6 @@ export default function HomeScreen({
                     {studies.some((s) => loads[s.id]?.state !== "loaded") ? "Checking your reports..." : "Your reports will appear here."}
                   </p>
                 )}
-              </Card>
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <UserPlus className="size-4" aria-hidden="true" /> Add someone
-                  </CardTitle>
-                  <CardDescription>
-                    Keep a parent&apos;s, partner&apos;s or friend&apos;s reports here too. Each person gets their own
-                    results and history.
-                  </CardDescription>
-                </CardHeader>
-                <CardFooter>
-                  <Button variant="outline" className="w-full" asChild>
-                    <a href="?view=upload&newPerson=1">Add someone</a>
-                  </Button>
-                </CardFooter>
               </Card>
             </aside>
           </div>
