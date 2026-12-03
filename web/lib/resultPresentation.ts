@@ -18,8 +18,9 @@ export function recentAttention(tests: TestSummary[]) {
 export function studyHeadline(s: ReturnType<typeof summariseStudy>) {
   if (!s.total) return "No results were read from these reports";
   if (s.critical) return `The lab marked ${s.critical === 1 ? "1 result" : `${s.critical} results`} critical`;
-  if (s.attention) return `${s.attention} of ${s.total} tests are outside the lab's range`;
-  if (s.inRange === s.total) return `All ${s.total} tests are inside the lab's range`;
-  return `${s.inRange} of ${s.total} tests are inside the lab's range`;
+  const share = (n: number) => (s.total === 1 ? "The one test is" : `${n} of ${s.total} tests ${n === 1 ? "is" : "are"}`);
+  if (s.attention) return `${share(s.attention)} outside the lab's range`;
+  if (s.inRange === s.total) return s.total === 1 ? "The one test is inside the lab's range" : `All ${s.total} tests are inside the lab's range`;
+  return `${share(s.inRange)} inside the lab's range`;
 }
 
