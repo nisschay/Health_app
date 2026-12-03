@@ -21,7 +21,7 @@ export const metadata: Metadata = {
 };
 
 // Applies the saved theme before the first paint, and keeps "System" in step with the device.
-const themeScript = `try { const m = matchMedia("(prefers-color-scheme: dark)"); const apply = () => { const t = localStorage.getItem("health-app.theme"); document.documentElement.classList.toggle("dark", t === "dark" || ((!t || t === "system") && m.matches)); }; apply(); m.addEventListener("change", apply); } catch {}`;
+const themeScript = `try { const m = matchMedia("(prefers-color-scheme: dark)"); const apply = () => { const t = localStorage.getItem("health-app.theme"); document.documentElement.classList.toggle("dark", t === "dark" || (t === "system" && m.matches)); }; apply(); m.addEventListener("change", apply); } catch {}`;
 
 export default function RootLayout({
   children,

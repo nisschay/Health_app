@@ -16,8 +16,8 @@ function applyTheme(theme: string) {
 export function ThemePicker() {
   const [theme, setTheme] = useState(() =>
     typeof window === "undefined"
-      ? "system"
-      : localStorage.getItem(THEME_KEY) || "system",
+      ? "light"
+      : localStorage.getItem(THEME_KEY) || "light",
   );
   return (
     <Field label="Theme" htmlFor="theme">
@@ -32,9 +32,9 @@ export function ThemePicker() {
           applyTheme(t);
         }}
       >
-        <option value="system">System</option>
         <option value="light">Light</option>
         <option value="dark">Dark</option>
+        <option value="system">Same as this device</option>
       </NativeSelect>
     </Field>
   );
