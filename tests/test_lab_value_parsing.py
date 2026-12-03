@@ -21,14 +21,14 @@ def test_urine_glucose_is_never_named_as_blood_glucose(name):
     ("name", "expected"),
     [
         ("Creatinine (Urine)", "Creatinine (Urine)"),
-        ("Haemoglobin (Urine)", "Haemoglobin (Urine)"),
+        ("Haemoglobin (Urine)", "Blood (Urine)"),  # the dipstick's "blood" pad tests for haemoglobin
         ("Protein (Urine)", "Protein (Urine)"),
         ("Creatinine (Serum)", "Serum Creatinine"),
-        ("Specific Gravity (Urine)", "Specific Gravity"),
-        ("Ketone Bodies Urine", "Urine Ketones"),
+        ("Specific Gravity (Urine)", "Specific Gravity (Urine)"),
+        ("Ketone Bodies Urine", "Ketones (Urine)"),
     ],
 )
-def test_specimen_decides_the_name_only_for_tests_measured_in_both(name, expected):
+def test_every_urine_reading_is_named_for_its_specimen(name, expected):
     assert normalize_test_name(name) == expected
 
 
