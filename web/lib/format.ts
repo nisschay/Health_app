@@ -54,26 +54,6 @@ export function formatDate(
         timeZone: "UTC",
       }).format(time);
 }
-export function formatMonthRange(
-  start: string | null,
-  end: string | null,
-): string {
-  const month = (s: string) =>
-    parseMedicalDate(s) === Number.MAX_SAFE_INTEGER
-      ? "Date not found"
-      : new Intl.DateTimeFormat("en-IN", {
-          month: "short",
-          year: "numeric",
-          timeZone: "UTC",
-        }).format(parseMedicalDate(s));
-  return start && end
-    ? month(start) === month(end)
-      ? month(start)
-      : `${month(start)} to ${month(end)}`
-    : start || end
-      ? month((start || end)!)
-      : "No reports yet";
-}
 export const plural = (n: number, one: string, many = `${one}s`) =>
   `${n} ${n === 1 ? one : many}`;
 

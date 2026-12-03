@@ -10,8 +10,6 @@ function applyTheme(theme: string) {
     (theme === "system" &&
       window.matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.classList.toggle("dark", dark);
-  // The screens not yet on the new design read data-theme.
-  document.documentElement.dataset.theme = dark ? "dark" : "light";
 }
 
 export function ThemePicker() {
