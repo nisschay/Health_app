@@ -15,8 +15,6 @@ export default function HomePage() {
   }, [user, loading, router]);
 
   return (
-    <main className="auth-shell">
-      <div className="auth-loading">Loading…</div>
-    </main>
+    <main className="flex min-h-svh items-center justify-center text-muted-foreground">Loading…</main>
   );
 }
