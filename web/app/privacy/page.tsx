@@ -52,12 +52,22 @@ export default function PrivacyPage() {
         <h2>Who processes it</h2>
         <ul>
           <li>
-            <strong>Groq</strong> and <strong>Google Gemini</strong> read the text
-            of each uploaded report and answer assistant questions. The app uses
-            their free tiers and tries Groq first. Groq says it does not train on
-            what is sent through its API. Under the Gemini free tier, Google may use
-            what is sent to improve its products and humans may review it. Do not
-            upload reports you are not comfortable sharing on those terms.
+            <strong>Groq</strong> and <strong>Google</strong> (Gemini and Gemma)
+            read the text of each uploaded report. The app uses their free tiers
+            and tries Groq first. Groq says it does not train on what is sent
+            through its API. Under Google&apos;s free tier, Google may use what is
+            sent to improve its products and humans may review it.
+          </li>
+          <li>
+            Assistant questions, with the results they are about, go to Groq
+            first. A question too long for Groq&apos;s free tier goes to{" "}
+            <strong>OpenRouter</strong>, which passes it to Baidu&apos;s ERNIE
+            model, and then to Google. Free models on OpenRouter may log what is
+            sent and use it to improve their products.
+          </li>
+          <li>
+            Do not upload reports or ask questions you are not comfortable sharing
+            on those terms.
           </li>
           <li>
             <strong>Neon</strong> (Postgres) stores the data listed above.
