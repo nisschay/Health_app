@@ -1,7 +1,11 @@
 "use client";
 
 import { useAuth } from "@/lib/auth-context";
-import { ThemePicker } from "./TopBar";
+import { ThemePicker } from "./ThemePicker";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { useState } from "react";
 import { deleteUser } from "firebase/auth";
 import { auth } from "@/lib/firebase";
@@ -60,101 +64,103 @@ export default function AccountScreen({
       setError(
         err instanceof Error
           ? err.message
-          : "Could not delete your data. Nothing was removed.",
+          : "We could not confirm the deletion. Reload this page to see what is still there, then try again.",
       );
       setBusy(null);
     }
   }
 
   return (
-    <section
-      className="card card-pad stack"
-      aria-labelledby="your-data-heading"
-    >
-      <h2 id="your-data-heading">Account and data</h2>
-      <p className="muted-copy">
-        Download every profile, report, result and saved analysis as one file,
-        or delete all of it.
-      </p>
-      <section className="stack">
-        <h3 className="h2">You</h3>
-        <p>{user?.displayName}</p>
-        <p>{user?.email}</p>
-        <p>
-          Signed in with{" "}
-          {user?.providerData.some((p) => p.providerId === "google.com")
-            ? "Google"
-            : "email"}
-        </p>
-        <button className="btn btn-secondary" onClick={() => void logout()}>
-          Sign out
-        </button>
-      </section>
-      <section className="stack">
-        <h3 className="h2">Appearance</h3>
-        <ThemePicker />
-      </section>
-      <h3 className="h2">Your data</h3>
-      <div className="row row-wrap">
-        <button
-          className="secondary-button"
-          type="button"
-          disabled={busy !== null}
-          onClick={() => void handleDownload()}
-        >
-          {busy === "export" ? "Preparing…" : "Download my data"}
-        </button>
-        {!confirming && (
-          <button
-            className="danger-button"
-            type="button"
-            disabled={busy !== null}
-            onClick={() => setConfirming(true)}
-          >
-            Delete my account
-          </button>
-        )}
+    <div className="mx-auto grid max-w-2xl gap-6">
+      <div>
+        <h1 className="text-3xl font-semibold tracking-tight">Account and data</h1>
+        <p className="mt-1 text-muted-foreground">Your sign-in, how the app looks, and everything stored about you.</p>
       </div>
-      {confirming && (
-        <div className="danger-confirm">
-          <label htmlFor="confirm-delete">
-            This permanently deletes every report, result, study, profile and
-            saved analysis. Type {CONFIRM_WORD} to confirm.
-          </label>
-          <div className="danger-confirm-row">
-            <input
-              id="confirm-delete"
-              value={typed}
-              onChange={(e) => setTyped(e.target.value)}
-              autoComplete="off"
-            />
-            <button
-              className="danger-button"
-              type="button"
-              disabled={typed !== CONFIRM_WORD || busy !== null}
-              onClick={() => void handleDelete()}
-            >
-              {busy === "delete" ? "Deleting…" : "Delete everything"}
-            </button>
-            <button
-              className="secondary-button"
-              type="button"
-              disabled={busy !== null}
-              onClick={() => {
-                setConfirming(false);
-                setTyped("");
-              }}
-            >
-              Cancel
-            </button>
+      <Card>
+        <CardHeader>
+          <CardTitle>Sign-in</CardTitle>
+          <CardDescription>
+            Signed in with {user?.providerData.some((p) => p.providerId === "google.com") ? "Google" : "email and password"}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap items-center justify-between gap-3 text-sm">
+          <div className="min-w-0">
+            <p className="font-medium">{user?.displayName}</p>
+            <p className="break-all text-muted-foreground">{user?.email}</p>
           </div>
-        </div>
-      )}
-      {error && (
-        <p className="error-text" role="alert">
-          {error}
-        </p>
-      )}
-    </section>
+          <Button variant="outline" onClick={() => void logout()}>
+            Sign out
+          </Button>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Appearance</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ThemePicker />
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Data and privacy</CardTitle>
+          <CardDescription>Everything stored about you: every person, report, result and saved analysis.</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm">Download a copy as one file.</p>
+            <Button variant="outline" disabled={busy !== null} onClick={() => void handleDownload()}>
+              {busy === "export" ? "Preparing…" : "Download my data (.json)"}
+            </Button>
+          </div>
+          {!confirming && (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+              <p className="text-sm">
+                Delete your account and everything in it. <span className="text-muted-foreground">This cannot be undone.</span>
+              </p>
+              <Button variant="destructive" disabled={busy !== null} onClick={() => setConfirming(true)}>
+                Delete my account
+              </Button>
+            </div>
+          )}
+          {confirming && (
+            <div className="grid gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-4">
+              <Label htmlFor="confirm-delete" className="block leading-relaxed font-normal">
+                This permanently deletes every report, result, study, person and saved analysis. Type{" "}
+                <b>{CONFIRM_WORD}</b> to confirm.
+              </Label>
+              <div className="flex flex-wrap gap-2">
+                <Input
+                  id="confirm-delete"
+                  autoFocus
+                  className="w-40"
+                  value={typed}
+                  onChange={(e) => setTyped(e.target.value)}
+                  autoComplete="off"
+                />
+                <Button variant="destructive" disabled={typed !== CONFIRM_WORD || busy !== null} onClick={() => void handleDelete()}>
+                  {busy === "delete" ? "Deleting…" : "Delete everything"}
+                </Button>
+                <Button
+                  variant="ghost"
+                  disabled={busy !== null}
+                  onClick={() => {
+                    setConfirming(false);
+                    setTyped("");
+                  }}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          )}
+          {error && (
+            <p className="text-sm text-destructive" role="alert">
+              {error}
+            </p>
+          )}
+        </CardContent>
+      </Card>
+    </div>
   );
 }
