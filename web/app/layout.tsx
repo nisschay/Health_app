@@ -3,7 +3,8 @@ import localFont from "next/font/local";
 import { AuthProvider } from "@/lib/auth-context";
 import BackendWakeupOverlay from "./BackendWakeupOverlay";
 
-import "./globals.css";
+// Tailwind plus the old styles, layered so the two designs can sit side by side (see tailwind.css).
+import "./tailwind.css";
 
 // Fonts ship with the app. next/font/google downloaded them during the build, and when
 // Google answered badly the Vercel build failed ("An error occurred in next/font").
