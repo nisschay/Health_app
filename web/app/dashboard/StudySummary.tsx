@@ -1,95 +1,90 @@
 import { summariseStudy, type TestSummary } from "@/lib/results";
 import { formatDate } from "@/lib/format";
 import { CircleAlert } from "lucide-react";
-import { statusIcons } from "./ui";
-export default function StudySummary({
-  tests,
-  base,
-  home = false,
-}: {
-  tests: TestSummary[];
-  base: string;
-  home?: boolean;
-}) {
-  const s = summariseStudy(tests);
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
+
+function Stat({ value, label, dot }: { value: number; label: string; dot: string }) {
   return (
-    <section className={home ? "study" : "card v2-hero"}>
-      <p className="eyebrow">Latest reading of each test</p>
-      <h2>
-        {s.total
-          ? `${s.attention} of ${s.total} tests are outside the lab's range`
-          : "No results were read from these reports"}
-      </h2>
-      <div className="dist" aria-hidden="true">
-        {[
-          [s.critical, "critical"],
-          [s.attention - s.critical, "outside"],
-          [s.inRange, "ok"],
-          [s.unknown, "none"],
-        ].map(
-          ([n, c]) =>
-            Number(n) > 0 && (
-              <i key={c} className={String(c)} style={{ flex: Number(n) }} />
-            ),
-        )}
+    <div className="rounded-lg border p-4">
+      <div className="text-2xl font-semibold tabular-nums">{value}</div>
+      <div className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
+        <span className={cn("size-2 rounded-full", dot)} />
+        {label}
       </div>
-      <ul className="legend">
-        {(
-          [
-            "critical",
-            "high",
-            "low",
-            "borderline",
-            "detected",
-            "normal",
-            "none",
-          ] as const
-        ).map((status) => {
-          const n = tests.filter((t) => t.latest.status === status).length;
-          const Icon = statusIcons[status];
-          return (
-            n > 0 && (
-              <li key={status}>
-                <Icon
-                  size={14}
-                  className={`t-${status === "critical" ? "critical" : status === "normal" ? "ok" : status === "none" ? "none" : "outside"}`}
-                />
-                <b>{n}</b>{" "}
-                {status === "normal"
-                  ? "in range"
-                  : status === "none"
-                    ? "no range on the report"
-                    : status}
-              </li>
-            )
-          );
-        })}
-      </ul>
+    </div>
+  );
+}
+
+/** The one-line answer for a study, the counts behind it, and any critical result. */
+export default function StudySummary({ tests, base }: { tests: TestSummary[]; base: string }) {
+  const s = summariseStudy(tests);
+  const outside = s.attention - s.critical;
+  const headline = !s.total
+    ? "No results were read from these reports"
+    : s.critical
+      ? `${s.critical} ${s.critical === 1 ? "result is" : "results are"} marked critical`
+      : s.attention
+        ? `${s.attention} of ${s.total} tests are outside the lab's range`
+        : `All ${s.total} tests are inside the lab's range`;
+  return (
+    <div className="grid gap-4">
       {s.critical > 0 && (
-        <div className="notice" role="alert">
-          <div className="notice-ic">
-            <CircleAlert size={18} />
-          </div>
-          <div className="notice-body">
+        <Alert variant="destructive">
+          <CircleAlert />
+          <AlertTitle>Call the doctor today</AlertTitle>
+          <AlertDescription>
             {s.criticalTests.map((t) => (
-              <div key={t.name}>
-                <strong>{t.name} is marked critical</strong>
-                <p>
-                  {t.latest.valueText} {t.latest.unit} on{" "}
-                  {formatDate(t.latest.date)}. The lab&apos;s range is{" "}
-                  {t.latest.rangeText}. Please contact a doctor promptly.
-                </p>
-              </div>
+              <p key={t.name}>
+                <a className="font-medium underline underline-offset-4" href={`${base}&test=${encodeURIComponent(t.name)}`}>
+                  {t.name}
+                </a>{" "}
+                was {t.latest.valueText} {t.latest.unit} on {formatDate(t.latest.date)}. The lab&apos;s range is{" "}
+                {t.latest.rangeText}.
+              </p>
             ))}
-          </div>
-          <a
-            className="link"
-            href={`${base}&test=${encodeURIComponent(s.criticalTests[0]!.name)}`}
-          >
-            See this result ›
-          </a>
-        </div>
+          </AlertDescription>
+        </Alert>
       )}
-    </section>
+      <Card>
+        <CardHeader>
+          <CardDescription>Latest reading of each test</CardDescription>
+          <CardTitle className="text-2xl">{headline}</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-4">
+          {s.total > 0 && (
+            <div className="flex h-2 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
+              {[
+                [s.critical, "bg-red-500"],
+                [outside, "bg-amber-500"],
+                [s.inRange, "bg-emerald-500"],
+                [s.unknown, "bg-muted-foreground/30"],
+              ].map(([n, c]) =>
+                Number(n) > 0 ? <span key={String(c)} className={String(c)} style={{ flex: Number(n) }} /> : null,
+              )}
+            </div>
+          )}
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <Stat value={s.critical} label="Critical" dot="bg-red-500" />
+            <Stat value={outside} label="Outside range" dot="bg-amber-500" />
+            <Stat value={s.inRange} label="In range" dot="bg-emerald-500" />
+            <Stat value={s.unknown} label="No range printed" dot="bg-muted-foreground/40" />
+          </div>
+          {(s.better > 0 || s.worse > 0 || s.backInRange > 0) && s.previousReportDate && (
+            <p className="text-sm text-muted-foreground">
+              Since {formatDate(s.previousReportDate)}: {s.better} getting better, {s.worse} getting worse,{" "}
+              {s.backInRange} back in range.
+            </p>
+          )}
+        </CardContent>
+      </Card>
+      {s.critical === 0 && s.attention > 0 && (
+        <Button variant="link" className="justify-self-start px-0" asChild>
+          <a href="#attention">See what is outside range</a>
+        </Button>
+      )}
+    </div>
   );
 }

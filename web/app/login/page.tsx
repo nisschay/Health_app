@@ -1,5 +1,12 @@
 "use client";
 import Brand from "../Brand";
+import { Eye, EyeOff } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { useState, useEffect, useRef } from "react";
 import { sendPasswordResetEmail } from "firebase/auth";
@@ -110,206 +117,179 @@ export default function LoginPage() {
   }
 
   if (loading) {
-    return (
-      <main className="auth">
-        <div className="auth-loading">Loading…</div>
-      </main>
-    );
+    return <main className="flex min-h-svh items-center justify-center text-muted-foreground">Loading…</main>;
   }
 
   return (
-    <main className="auth">
-      <section className="auth-story" aria-hidden="true">
-        <h2 className="display">
-          Follow your family&apos;s lab results over time.
-        </h2>
-        <p>
-          Add the PDF from the lab. See what is outside the normal range, how it
-          has changed, and what to ask your doctor.
-        </p>
-        <div className="sample">
-          <strong>HbA1c</strong>
-          <strong>7.9 %</strong>
-          <span>Getting better · down 0.3 since 2 Nov</span>
-          <span className="chip high">↑ High</span>
+    <main className="grid min-h-svh lg:grid-cols-2">
+      <section className="hidden flex-col justify-between bg-muted/50 p-10 lg:flex" aria-hidden="true">
+        <Brand />
+        <div className="grid max-w-md gap-6">
+          <h2 className="text-4xl font-semibold tracking-tight">Follow your family&apos;s lab results over time.</h2>
+          <p className="text-lg text-muted-foreground">
+            Add the PDF from the lab. See what is outside the normal range, how it has changed, and what to ask the
+            doctor.
+          </p>
+          <Card className="max-w-sm">
+            <CardContent className="flex items-center justify-between gap-4">
+              <div>
+                <div className="font-medium">Average blood sugar</div>
+                <div className="text-xs text-muted-foreground">HbA1c · down 0.3 since 2 Nov</div>
+              </div>
+              <div className="text-right">
+                <div className="text-xl font-semibold tabular-nums">7.9 %</div>
+                <div className="text-xs font-medium text-amber-700">High</div>
+              </div>
+            </CardContent>
+          </Card>
+          <ul className="grid gap-2 text-sm text-muted-foreground">
+            <li>· Keep reports for parents, partner and children in one place</li>
+            <li>· See each test over time, against the lab&apos;s own range</li>
+            <li>· Your reports stay yours. Download or delete them at any time</li>
+          </ul>
         </div>
-        <ul className="auth-points">
-          <li>Keep reports for parents, partner and children in one place</li>
-          <li>See each test over time, against the lab&apos;s own range</li>
-          <li>Your reports stay yours. Download or delete them at any time</li>
-        </ul>
+        <p className="text-xs text-muted-foreground">Not medical advice.</p>
       </section>
 
-      <section className="auth-form-side">
-        <div className="auth-card">
-          <div className="auth-brand brand">
-            <Brand />
-          </div>
-          <h1 className="h1">
-            {mode === "login" ? "Welcome back" : "Create your account"}
-          </h1>
-          <div className="tabs" role="tablist" aria-label="Authentication mode">
-            <button
-              className={`auth-tab ${mode === "login" ? "active" : ""}`}
-              onClick={() => handleModeChange("login")}
-              type="button"
-              role="tab"
-              aria-selected={mode === "login"}
-            >
-              Sign in
-            </button>
-            <button
-              className={`auth-tab ${mode === "register" ? "active" : ""}`}
-              onClick={() => handleModeChange("register")}
-              type="button"
-              role="tab"
-              aria-selected={mode === "register"}
-            >
-              Create account
-            </button>
-          </div>
-
-          <button
-            className="google-button"
-            disabled={isPending}
-            onClick={handleGoogle}
-            type="button"
-          >
-            <span className="google-glyph" aria-hidden="true">
-              G
-            </span>
-            Continue with Google
-          </button>
-
-          <div className="divider">
-            <span>or use your email</span>
-          </div>
-
-          <form
-            autoComplete="on"
-            className="auth-form"
-            onSubmit={handleEmailSubmit}
-          >
-            {mode === "register" && (
-              <label className="auth-field">
-                <span>Full Name</span>
-                <input
-                  autoComplete="name"
-                  disabled={isPending}
-                  name="name"
-                  ref={displayNameInputRef}
-                  required
-                  type="text"
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                />
-              </label>
-            )}
-
-            <label className="auth-field">
-              <span>Email</span>
-              <input
-                autoComplete={mode === "login" ? "username" : "email"}
-                disabled={isPending}
-                name={mode === "login" ? "username" : "email"}
-                placeholder="you@example.com"
-                ref={emailInputRef}
-                required
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </label>
-
-
-            <label className="auth-field auth-password-field">
-              <span>Password</span>
-              <div className="password-wrap">
-                <input
-                  autoComplete={
-                    mode === "login" ? "current-password" : "new-password"
-                  }
-                  disabled={isPending}
-                  minLength={6}
-                  name={mode === "login" ? "password" : "new-password"}
-                  placeholder="••••••••"
-                  ref={passwordInputRef}
-                  required
-                  type={showPassword ? "text" : "password"}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-                <button
-                  className="password-toggle"
-                  disabled={isPending}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setShowPassword((prev) => !prev);
-                  }}
-                  type="button"
-                >
-                  {showPassword ? "Hide" : "Show"}
-                </button>
-              </div>
-            </label>
-            {mode === "login" && (
-              <button
-                className="auth-link"
-                onClick={async () => {
-                  setError(null);
-                  if (!emailInputRef.current?.value) {
-                    setError(
-                      "Enter your email first, then press Forgot password.",
-                    );
-                    return;
-                  }
-                  setIsPending(true);
-                  try {
-                    await sendPasswordResetEmail(
-                      auth,
-                      emailInputRef.current.value,
-                    );
-                    setError(
-                      "If an account uses this email, a reset link is on its way. Check your inbox and spam folder.",
-                    );
-                  } catch {
-                    setError(
-                      "We could not send the reset email. Please try again.",
-                    );
-                  } finally {
-                    setIsPending(false);
-                  }
-                }}
-                disabled={isPending}
-                type="button"
-              >
-                Forgot password?
-              </button>
-            )}
-
-            {error && (
-              <p className="auth-error" role="alert">
-                {error}
-              </p>
-            )}
-
-            <button
-              className="primary-button auth-submit"
-              disabled={isPending}
-              type="submit"
-            >
-              {isPending
-                ? "Please wait…"
-                : mode === "login"
-                  ? "Sign in"
-                  : "Create account"}
-            </button>
-          </form>
-          <p className="auth-legal">
-            Not medical advice.{" "}
-            <Link href="/privacy">How your data is handled</Link>
-          </p>
+      <section className="flex flex-col items-center justify-center gap-6 p-6">
+        <div className="lg:hidden">
+          <Brand />
         </div>
+        <Card className="w-full max-w-sm">
+          <CardHeader>
+            <CardTitle className="text-xl">{mode === "login" ? "Welcome back" : "Create your account"}</CardTitle>
+            <CardDescription>
+              {mode === "login" ? "Sign in to see your family's reports." : "It takes less than a minute."}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4">
+            <Tabs value={mode} onValueChange={(v) => handleModeChange(v as "login" | "register")}>
+              <TabsList className="w-full">
+                <TabsTrigger value="login">Sign in</TabsTrigger>
+                <TabsTrigger value="register">Create account</TabsTrigger>
+              </TabsList>
+            </Tabs>
+            <Button variant="outline" disabled={isPending} onClick={handleGoogle} type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="#4285F4" d="M22.6 12.2c0-.8-.1-1.5-.2-2.2H12v4.2h5.9a5 5 0 0 1-2.2 3.3v2.7h3.6c2.1-1.9 3.3-4.8 3.3-8Z" />
+                <path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.8c-1 .7-2.2 1.1-3.7 1.1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.9A11 11 0 0 0 12 23Z" />
+                <path fill="#FBBC05" d="M5.8 14.1a6.6 6.6 0 0 1 0-4.2V7H2.1a11 11 0 0 0 0 10l3.7-2.9Z" />
+                <path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.7l3.2-3.2A11 11 0 0 0 2.1 7l3.7 2.9C6.7 7.3 9.1 5.4 12 5.4Z" />
+              </svg>
+              Continue with Google
+            </Button>
+            <div className="flex items-center gap-3 text-xs text-muted-foreground">
+              <Separator className="flex-1" />
+              or use your email
+              <Separator className="flex-1" />
+            </div>
+            <form autoComplete="on" className="grid gap-4" onSubmit={handleEmailSubmit}>
+              {mode === "register" && (
+                <div className="grid gap-2">
+                  <Label htmlFor="name">Full name</Label>
+                  <Input
+                    id="name"
+                    autoComplete="name"
+                    disabled={isPending}
+                    name="name"
+                    ref={displayNameInputRef}
+                    required
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                  />
+                </div>
+              )}
+              <div className="grid gap-2">
+                <Label htmlFor="email">Email</Label>
+                <Input
+                  id="email"
+                  autoComplete={mode === "login" ? "username" : "email"}
+                  disabled={isPending}
+                  name={mode === "login" ? "username" : "email"}
+                  placeholder="you@example.com"
+                  ref={emailInputRef}
+                  required
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </div>
+              <div className="grid gap-2">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="password">Password</Label>
+                  {mode === "login" && (
+                    <button
+                      className="text-xs text-muted-foreground underline-offset-4 hover:underline"
+                      onClick={async () => {
+                        setError(null);
+                        if (!emailInputRef.current?.value) {
+                          setError("Enter your email first, then press Forgot password.");
+                          return;
+                        }
+                        setIsPending(true);
+                        try {
+                          await sendPasswordResetEmail(auth, emailInputRef.current.value);
+                          setError(
+                            "If an account uses this email, a reset link is on its way. Check your inbox and spam folder.",
+                          );
+                        } catch {
+                          setError("We could not send the reset email. Please try again.");
+                        } finally {
+                          setIsPending(false);
+                        }
+                      }}
+                      disabled={isPending}
+                      type="button"
+                    >
+                      Forgot password?
+                    </button>
+                  )}
+                </div>
+                <div className="relative">
+                  <Input
+                    id="password"
+                    className="pr-9"
+                    autoComplete={mode === "login" ? "current-password" : "new-password"}
+                    disabled={isPending}
+                    minLength={6}
+                    name={mode === "login" ? "password" : "new-password"}
+                    ref={passwordInputRef}
+                    required
+                    type={showPassword ? "text" : "password"}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                  <button
+                    className="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    disabled={isPending}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setShowPassword((prev) => !prev);
+                    }}
+                    type="button"
+                  >
+                    {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                  </button>
+                </div>
+              </div>
+              {error && (
+                <p className="text-sm text-destructive" role="alert">
+                  {error}
+                </p>
+              )}
+              <Button disabled={isPending} type="submit">
+                {isPending ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+        <p className="text-xs text-muted-foreground">
+          Not medical advice.{" "}
+          <Link className="underline underline-offset-4" href="/privacy">
+            How your data is handled
+          </Link>
+        </p>
       </section>
     </main>
   );

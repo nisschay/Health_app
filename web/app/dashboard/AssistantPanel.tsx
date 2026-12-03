@@ -3,12 +3,15 @@ import { useState, useRef, useEffect } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { sendChatMessage, type ChatTurn } from "@/lib/api";
-import {
-  chatTarget,
-  createChatMessageId,
-  splitAssistantResponseForSources,
-} from "./helpers";
-import { MessageCircle, Send, X, TriangleAlert } from "lucide-react";
+import { chatTarget, createChatMessageId, splitAssistantResponseForSources } from "./helpers";
+import { Loader2, MessageCircle, RotateCcw, Send, TriangleAlert } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
+
+/** "Ask about these results": a prompt on the page that opens a chat panel from the side. */
 export default function AssistantPanel({
   person,
   target,
@@ -28,47 +31,30 @@ export default function AssistantPanel({
   const session = useRef(createChatMessageId("session"));
   const lock = useRef(false);
   const end = useRef<HTMLDivElement>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
+  const first = person.split(" ")[0];
+  const suggestions = [
+    test ? `What changed in ${test}?` : "Which results need attention?",
+    "What changed since the last report?",
+    "What should I ask the doctor?",
+  ];
   useEffect(() => {
     end.current?.scrollIntoView({ block: "nearest" });
   }, [history, busy]);
-  useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
-    if (open) {
-      dialog.current?.showModal();
-      document.body.style.overflow = "hidden";
-    } else dialog.current?.close();
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [open]);
   async function send(q: string) {
     const to = chatTarget(target);
     if (!q.trim() || !to || lock.current) return;
     lock.current = true;
+    setOpen(true);
     setBusy(true);
     setError("");
     setQuestion("");
     const previous = history;
     setHistory([...previous, { role: "user", content: q }]);
     try {
-      const r = await run(() =>
-        sendChatMessage({
-          ...to,
-          question: q,
-          history: previous,
-          sessionId: session.current,
-        }),
-      );
-      setHistory([
-        ...previous,
-        { role: "user", content: q },
-        { role: "assistant", content: r.answer },
-      ]);
+      const r = await run(() => sendChatMessage({ ...to, question: q, history: previous, sessionId: session.current }));
+      setHistory([...previous, { role: "user", content: q }, { role: "assistant", content: r.answer }]);
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "Could not answer. Please try again.",
-      );
+      setError(e instanceof Error ? e.message : "Could not answer. Please try again.");
       setQuestion(q);
       setHistory(previous);
     } finally {
@@ -76,177 +62,131 @@ export default function AssistantPanel({
       lock.current = false;
     }
   }
-  const panel = (
-    <div className="card assistant">
-      <div className="assistant-head">
-        <MessageCircle size={22} />
-        <div className="grow">
-          <h2 className="h3">
-            Ask about {person.split(" ")[0]}&apos;s results
-          </h2>
-          <p className="assistant-note">
-            Answers use only these reports and can be wrong. Not medical advice.
-          </p>
-        </div>
-        {open && (
-          <button
-            className="icon-btn"
-            aria-label="Close assistant"
-            onClick={() => setOpen(false)}
-          >
-            <X />
-          </button>
-        )}
-      </div>
-      <div className="assistant-log" role="log" aria-live="polite">
-        {!history.length && (
-          <div className="suggest">
-            {[
-              test
-                ? `What changed in ${test}?`
-                : "Which results need attention?",
-              "What changed since the last report?",
-              "What should I ask the doctor?",
-            ].map((q) => (
-              <button key={q} disabled={busy} onClick={() => void send(q)}>
-                {q}
-              </button>
-            ))}
-          </div>
-        )}
-        {history.map((m, i) => {
-          const match =
-            m.role === "assistant"
-              ? /\n*_*Not found in your results:([\s\S]*)/i.exec(m.content)
-              : null;
-          const parsed = splitAssistantResponseForSources(
-            match ? m.content.slice(0, match.index) : m.content,
-          );
-          return (
-            <div
-              key={i}
-              className={`msg ${m.role === "user" ? "msg-user" : "msg-bot"}`}
-            >
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                {parsed.body}
-              </ReactMarkdown>
-              {parsed.sources && (
-                <div className="msg-sources">
-                  <ReactMarkdown>{parsed.sources}</ReactMarkdown>
-                </div>
-              )}
-              {match && (
-                <div className="msg-check">
-                  <TriangleAlert size={18} />
-                  <div>
-                    <strong>Check these numbers</strong>
-                    <p>{match[1]?.replace(/_$/, "").trim()}</p>
-                  </div>
-                </div>
-              )}
-            </div>
-          );
-        })}
-        {busy && <p role="status">Reading your question...</p>}
-        {error && (
-          <div className="msg-error" role="alert">
-            {error}
-            <button
-              className="btn btn-quiet"
-              onClick={() => void send(question)}
-            >
-              Try again
-            </button>
-          </div>
-        )}
-        <div ref={end} />
-      </div>
-      <form
-        className="assistant-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void send(question);
-        }}
-      >
-        <label
-          className="sr-only"
-          htmlFor={open ? "mobile-question" : "question"}
-        >
-          Your question
-        </label>
-        <textarea
-          id={open ? "mobile-question" : "question"}
-          className="textarea"
-          rows={2}
-          placeholder="Type your question"
-          value={question}
-          onChange={(e) => {
-            setQuestion(e.target.value);
-            e.target.style.height = "auto";
-            e.target.style.height = `${Math.min(128, e.target.scrollHeight)}px`;
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              void send(question);
-            }
-          }}
-        />
-        <button
-          className="btn btn-primary"
-          aria-label="Send"
-          disabled={busy || !question.trim()}
-        >
-          <Send size={20} />
-        </button>
-      </form>
-      <button
-        className="btn btn-quiet"
-        disabled={busy}
-        onClick={() => {
-          setHistory([]);
-          setError("");
-          session.current = createChatMessageId("session");
-        }}
-      >
-        Clear conversation
-      </button>
-    </div>
-  );
   return (
     <>
-      <div className="card ask">
-        <button className="ask-input" onClick={() => setOpen(true)}>
-          <MessageCircle size={18} />
-          {test
-            ? `Ask about ${test}`
-            : `Ask about ${person.split(" ")[0]}'s results`}
-        </button>
-        {[
-          "Which results need attention?",
-          "What changed since the last report?",
-          "What should I ask the doctor?",
-        ].map((q) => (
+      <Card>
+        <CardContent className="grid gap-3">
           <button
-            key={q}
-            className="sugg"
-            onClick={() => {
-              setQuestion(q);
-              setOpen(true);
+            onClick={() => setOpen(true)}
+            className="flex h-10 items-center gap-2 rounded-md border bg-muted/40 px-3 text-left text-sm text-muted-foreground transition-colors hover:bg-muted"
+          >
+            <MessageCircle className="size-4" />
+            {test ? `Ask about ${test}` : `Ask about ${first}'s results`}
+          </button>
+          <div className="flex flex-wrap gap-2">
+            {suggestions.map((q) => (
+              <Button key={q} variant="outline" size="sm" className="rounded-full" onClick={() => void send(q)}>
+                {q}
+              </Button>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetContent className="flex w-full flex-col gap-0 sm:max-w-md">
+          <SheetHeader className="border-b">
+            <SheetTitle>Ask about {first}&apos;s results</SheetTitle>
+            <SheetDescription>Answers use only these reports and can be wrong. Not medical advice.</SheetDescription>
+          </SheetHeader>
+          <div className="flex-1 space-y-4 overflow-y-auto p-4" role="log" aria-live="polite">
+            {!history.length && (
+              <div className="grid gap-2">
+                {suggestions.map((q) => (
+                  <Button key={q} variant="outline" className="h-auto justify-start py-2 text-left whitespace-normal" disabled={busy} onClick={() => void send(q)}>
+                    {q}
+                  </Button>
+                ))}
+              </div>
+            )}
+            {history.map((m, i) => {
+              const match = m.role === "assistant" ? /\n*_*Not found in your results:([\s\S]*)/i.exec(m.content) : null;
+              const parsed = splitAssistantResponseForSources(match ? m.content.slice(0, match.index) : m.content);
+              return (
+                <div
+                  key={i}
+                  className={cn(
+                    "max-w-[90%] rounded-lg px-3 py-2 text-sm [&_li]:ml-4 [&_ol]:list-decimal [&_p+p]:mt-2 [&_ul]:list-disc",
+                    m.role === "user" ? "ml-auto bg-primary text-primary-foreground" : "bg-muted",
+                  )}
+                >
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{parsed.body}</ReactMarkdown>
+                  {parsed.sources && (
+                    <div className="mt-2 border-t pt-2 text-xs text-muted-foreground">
+                      <ReactMarkdown>{parsed.sources}</ReactMarkdown>
+                    </div>
+                  )}
+                  {match && (
+                    <div className="mt-2 flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-2 text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                      <TriangleAlert className="size-4 shrink-0" />
+                      <div>
+                        <strong>Check these numbers</strong>
+                        <p>{match[1]?.replace(/_$/, "").trim()}</p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            {busy && (
+              <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="size-4 animate-spin" /> Reading your question...
+              </p>
+            )}
+            {error && (
+              <div role="alert" className="flex items-center justify-between gap-2 rounded-md border border-destructive/30 p-3 text-sm text-destructive">
+                {error}
+                <Button variant="ghost" size="sm" onClick={() => void send(question)}>
+                  Try again
+                </Button>
+              </div>
+            )}
+            <div ref={end} />
+          </div>
+          <form
+            className="grid gap-2 border-t p-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void send(question);
             }}
           >
-            {q}
-          </button>
-        ))}
-      </div>
-      <dialog
-        className="assistant-dialog"
-        aria-label="Ask about these results"
-        ref={dialog}
-        onCancel={() => setOpen(false)}
-      >
-        {open && panel}
-      </dialog>
+            <div className="flex items-end gap-2">
+              <Textarea
+                aria-label="Your question"
+                rows={2}
+                className="max-h-32 min-h-10 resize-none"
+                placeholder="Type your question"
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    void send(question);
+                  }
+                }}
+              />
+              <Button size="icon" aria-label="Send" disabled={busy || !question.trim()}>
+                <Send />
+              </Button>
+            </div>
+            {history.length > 0 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="justify-self-start text-muted-foreground"
+                disabled={busy}
+                onClick={() => {
+                  setHistory([]);
+                  setError("");
+                  session.current = createChatMessageId("session");
+                }}
+              >
+                <RotateCcw /> Clear conversation
+              </Button>
+            )}
+          </form>
+        </SheetContent>
+      </Sheet>
     </>
   );
 }

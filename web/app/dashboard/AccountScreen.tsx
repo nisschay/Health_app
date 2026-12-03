@@ -1,7 +1,11 @@
 "use client";
 
 import { useAuth } from "@/lib/auth-context";
-import { ThemePicker } from "./TopBar";
+import { ThemePicker } from "./ThemePicker";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { useState } from "react";
 import { deleteUser } from "firebase/auth";
 import { auth } from "@/lib/firebase";
@@ -67,94 +71,89 @@ export default function AccountScreen({
   }
 
   return (
-    <section
-      className="card card-pad stack"
-      aria-labelledby="your-data-heading"
-    >
-      <h2 id="your-data-heading">Account and data</h2>
-      <p className="muted-copy">
-        Download every profile, report, result and saved analysis as one file,
-        or delete all of it.
-      </p>
-      <section className="stack">
-        <h3 className="h2">You</h3>
-        <p>{user?.displayName}</p>
-        <p>{user?.email}</p>
-        <p>
-          Signed in with{" "}
-          {user?.providerData.some((p) => p.providerId === "google.com")
-            ? "Google"
-            : "email"}
-        </p>
-        <button className="btn btn-secondary" onClick={() => void logout()}>
-          Sign out
-        </button>
-      </section>
-      <section className="stack">
-        <h3 className="h2">Appearance</h3>
-        <ThemePicker />
-      </section>
-      <h3 className="h2">Your data</h3>
-      <div className="row row-wrap">
-        <button
-          className="secondary-button"
-          type="button"
-          disabled={busy !== null}
-          onClick={() => void handleDownload()}
-        >
-          {busy === "export" ? "Preparing…" : "Download my data"}
-        </button>
-        {!confirming && (
-          <button
-            className="danger-button"
-            type="button"
-            disabled={busy !== null}
-            onClick={() => setConfirming(true)}
-          >
-            Delete my account
-          </button>
-        )}
+    <div className="mx-auto grid max-w-2xl gap-6">
+      <div>
+        <h1 className="text-3xl font-semibold tracking-tight">Account and data</h1>
+        <p className="mt-1 text-muted-foreground">Your sign-in, how the app looks, and everything stored about you.</p>
       </div>
-      {confirming && (
-        <div className="danger-confirm">
-          <label htmlFor="confirm-delete">
-            This permanently deletes every report, result, study, profile and
-            saved analysis. Type {CONFIRM_WORD} to confirm.
-          </label>
-          <div className="danger-confirm-row">
-            <input
-              id="confirm-delete"
-              value={typed}
-              onChange={(e) => setTyped(e.target.value)}
-              autoComplete="off"
-            />
-            <button
-              className="danger-button"
-              type="button"
-              disabled={typed !== CONFIRM_WORD || busy !== null}
-              onClick={() => void handleDelete()}
-            >
-              {busy === "delete" ? "Deleting…" : "Delete everything"}
-            </button>
-            <button
-              className="secondary-button"
-              type="button"
-              disabled={busy !== null}
-              onClick={() => {
-                setConfirming(false);
-                setTyped("");
-              }}
-            >
-              Cancel
-            </button>
+      <Card>
+        <CardHeader>
+          <CardTitle>You</CardTitle>
+          <CardDescription>
+            Signed in with {user?.providerData.some((p) => p.providerId === "google.com") ? "Google" : "email"}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-1 text-sm">
+          <p className="font-medium">{user?.displayName}</p>
+          <p className="text-muted-foreground">{user?.email}</p>
+        </CardContent>
+        <CardFooter>
+          <Button variant="outline" onClick={() => void logout()}>
+            Sign out
+          </Button>
+        </CardFooter>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Appearance</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ThemePicker />
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Your data</CardTitle>
+          <CardDescription>Download every person, report, result and saved analysis as one file, or delete all of it.</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4">
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" disabled={busy !== null} onClick={() => void handleDownload()}>
+              {busy === "export" ? "Preparing…" : "Download my data"}
+            </Button>
+            {!confirming && (
+              <Button variant="destructive" disabled={busy !== null} onClick={() => setConfirming(true)}>
+                Delete my account
+              </Button>
+            )}
           </div>
-        </div>
-      )}
-      {error && (
-        <p className="error-text" role="alert">
-          {error}
-        </p>
-      )}
-    </section>
+          {confirming && (
+            <div className="grid gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-4">
+              <Label htmlFor="confirm-delete" className="block leading-relaxed font-normal">
+                This permanently deletes every report, result, study, person and saved analysis. Type{" "}
+                <b>{CONFIRM_WORD}</b> to confirm.
+              </Label>
+              <div className="flex flex-wrap gap-2">
+                <Input
+                  id="confirm-delete"
+                  className="w-40"
+                  value={typed}
+                  onChange={(e) => setTyped(e.target.value)}
+                  autoComplete="off"
+                />
+                <Button variant="destructive" disabled={typed !== CONFIRM_WORD || busy !== null} onClick={() => void handleDelete()}>
+                  {busy === "delete" ? "Deleting…" : "Delete everything"}
+                </Button>
+                <Button
+                  variant="ghost"
+                  disabled={busy !== null}
+                  onClick={() => {
+                    setConfirming(false);
+                    setTyped("");
+                  }}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          )}
+          {error && (
+            <p className="text-sm text-destructive" role="alert">
+              {error}
+            </p>
+          )}
+        </CardContent>
+      </Card>
+    </div>
   );
 }

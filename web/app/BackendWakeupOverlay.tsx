@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Loader2, X } from "lucide-react";
 import { getDirectApiBaseUrl, getPublicApiBaseUrl } from "@/lib/apiBaseUrl";
 
 const POLL_INTERVAL_MS = 5_000;
@@ -59,11 +60,20 @@ export default function BackendWakeupOverlay() {
   if (!waking || dismissed) return null;
 
   return (
-    <div className="backend-wakeup-pill" role="status" aria-live="polite">
-      <span className="backend-wakeup-spinner" aria-hidden="true" />
+    <div
+      className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full border bg-popover px-4 py-2 text-sm shadow-lg"
+      role="status"
+      aria-live="polite"
+    >
+      <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden="true" />
       <span>Waking up the server. This can take a minute.</span>
-      <button type="button" className="backend-wakeup-dismiss" aria-label="Dismiss" onClick={() => setDismissed(true)}>
-        ×
+      <button
+        type="button"
+        className="rounded-full p-1 text-muted-foreground hover:bg-muted"
+        aria-label="Dismiss"
+        onClick={() => setDismissed(true)}
+      >
+        <X className="size-3.5" />
       </button>
     </div>
   );

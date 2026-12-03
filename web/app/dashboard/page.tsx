@@ -16,7 +16,7 @@ import {
 } from "@/lib/api";
 import { summariseTests, summariseStudy, doctorList } from "@/lib/results";
 import { formatDate } from "@/lib/format";
-import TopBar from "./TopBar";
+import AppShell from "./AppShell";
 import HomeScreen from "./HomeScreen";
 import UploadScreen from "./UploadScreen";
 import ResultsScreen from "./ResultsScreen";
@@ -25,7 +25,18 @@ import StudyActions from "./StudyActions";
 import AssistantPanel from "./AssistantPanel";
 import AccountScreen from "./AccountScreen";
 import VerifyEmailPanel from "./VerifyEmailPanel";
-import { Skeleton, Disclaimer } from "./ui";
+import { LoadingCards, Disclaimer } from "./ui";
+import { toast } from "sonner";
+import { ChevronDown, ClipboardCopy, FileDown, FileSpreadsheet, Upload } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { relationshipLabel } from "./helpers";
 import { useTokenRetry } from "./useTokenRetry";
 import { ACTIVE_JOB_KEY } from "./types";
 import { useUploadJob } from "./useUploadJob";
@@ -180,7 +191,7 @@ export default function DashboardPage() {
   const studyInfo = personGroup?.studies.find((s) => s.id === study);
   const person =
     personGroup?.full_name || analysis?.patient_info.name || "Your";
-  const title =
+  const studyTitle =
     studyInfo?.name || `Report of ${formatDate(analysis?.patient_info.date)}`;
   const stats = summariseStudy(tests);
   useEffect(() => {
@@ -191,9 +202,12 @@ export default function DashboardPage() {
   }, [analysis, params, selectedTest, base, navigate]);
   useEffect(() => {
     if (!notice) return;
-    const timer = setTimeout(() => setNotice(""), 5000);
-    return () => clearTimeout(timer);
+    toast(notice);
+    setNotice("");
   }, [notice]);
+  useEffect(() => {
+    if (exportError) toast.error(exportError);
+  }, [exportError]);
   async function download(kind: "pdf" | "excel") {
     if (!analysis || exporting) return;
     setExporting(true);
@@ -227,8 +241,8 @@ export default function DashboardPage() {
   };
   if (auth.loading || !auth.user)
     return (
-      <main className="page">
-        <Skeleton />
+      <main className="mx-auto max-w-5xl p-8">
+        <LoadingCards />
       </main>
     );
   if (!auth.emailVerified)
@@ -240,193 +254,164 @@ export default function DashboardPage() {
         onSignOut={() => void logout()}
       />
     );
-  return (
-    <>
-      <TopBar
-        name={auth.user.displayName || auth.user.email?.split("@")[0] || "You"}
-        email={auth.user.email || ""}
-        logout={() => void logout()}
-      />
-      {notice && (
-        <p className="toast" role="status">
-          {notice}
-        </p>
-      )}
-      {error && (
-        <div className="page">
-          <div className="banner banner-critical" role="alert">
-            {error}
-            <button className="btn btn-secondary" onClick={() => void reload()}>
-              Try again
-            </button>
-          </div>
-        </div>
-      )}
-      {upload.busy && view !== "upload" && (
-        <div className="page">
-          <div className="banner banner-info">
-            Reading reports. {upload.job?.progress.processed ?? 0} finished.
-            <a href="?view=upload">View progress</a>
-          </div>
-        </div>
-      )}
-      {view === "upload" ? (
-        <UploadScreen
-          params={params}
-          upload={upload}
-          run={run}
-          reload={() => void reload()}
-        />
-      ) : view === "account" ? (
-        <main className="page page-narrow stack">
-          <a href="/dashboard">← Family</a>
-          <AccountScreen
-            runWithTokenRetry={run}
-            onAccountDeleted={() => window.location.assign("/login")}
-          />
-        </main>
-      ) : target ? (
-        <main className="page has-fab">
-          <nav className="crumbs">
-            <a href={selectedTest ? `/dashboard${base}` : "/dashboard"}>
-              ← {selectedTest ? title : "Family"}
+  const userName = auth.user.displayName || auth.user.email?.split("@")[0] || "You";
+  const reportCount = analysis
+    ? analysis.combined_report_file_names?.length || new Set(analysis.records.map((r) => r.Source_Filename)).size
+    : 0;
+  const who = personGroup
+    ? `${person} · ${personGroup.relationship === "self" ? "You" : relationshipLabel(personGroup.relationship)}`
+    : person;
+  const crumb = (href: string, label: string) => (
+    <a href={href} className="text-muted-foreground hover:text-foreground">
+      {label}
+    </a>
+  );
+  const title =
+    view === "upload" ? (
+      <span className="font-medium">Add reports</span>
+    ) : view === "account" ? (
+      <span className="font-medium">Account and data</span>
+    ) : target ? (
+      <span className="flex min-w-0 items-center gap-1.5">
+        {crumb("/dashboard", who)}
+        <span className="text-muted-foreground">/</span>
+        {selectedTest ? (
+          <>
+            {crumb(`/dashboard${base}`, studyTitle)}
+            <span className="text-muted-foreground">/</span>
+            <span className="truncate font-medium">{selectedTest.name}</span>
+          </>
+        ) : (
+          <span className="truncate font-medium">{studyTitle}</span>
+        )}
+      </span>
+    ) : (
+      <span className="font-medium">Home</span>
+    );
+  const actions =
+    target && analysis && !selectedTest ? (
+      <>
+        {study && (
+          <Button size="sm" asChild className="hidden sm:inline-flex">
+            <a href={`?view=upload&study=${study}&profile=${personGroup?.profile_id || ""}`}>
+              <Upload /> Add reports
             </a>
-            <span>
-              {person}
-              {personGroup &&
-                ` · ${personGroup.relationship === "self" ? "You" : personGroup.relationship}`}
-            </span>
-          </nav>
-          {loadingResult || !analysis ? (
-            <Skeleton />
+          </Button>
+        )}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="sm" variant="outline" disabled={exporting}>
+              {exporting ? "Preparing..." : "For the doctor"} <ChevronDown />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => void download("pdf")}>
+              <FileDown /> PDF summary
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={async () => {
+                try {
+                  await navigator.clipboard.writeText(
+                    `${person}\n${studyTitle}\n${formatDate(stats.latestReportDate)}\n${doctorList(tests).join("\n")}`,
+                  );
+                  setNotice("Doctor notes copied");
+                } catch {
+                  setExportError("Could not copy the doctor notes. Please try again.");
+                }
+              }}
+            >
+              <ClipboardCopy /> Copy notes
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void download("excel")}>
+              <FileSpreadsheet /> Excel sheet of every result
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        {study && (
+          <StudyActions
+            id={study}
+            title={studyTitle}
+            count={reportCount}
+            run={run}
+            deleted={async () => {
+              await reload();
+              navigate("/dashboard");
+            }}
+            renamed={async () => {
+              await reload();
+            }}
+          />
+        )}
+      </>
+    ) : null;
+  return (
+    <AppShell
+      name={userName}
+      email={auth.user.email || ""}
+      summary={summary}
+      params={params}
+      title={title}
+      actions={actions}
+      logout={() => void logout()}
+    >
+      <div className="grid gap-6">
+        {error && (
+          <Alert variant="destructive">
+            <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+              {error}
+              <Button variant="outline" size="sm" onClick={() => void reload()}>
+                Try again
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
+        {upload.busy && view !== "upload" && (
+          <Alert>
+            <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+              Reading reports. {upload.job?.progress.processed ?? 0} finished.
+              <Button variant="link" size="sm" asChild className="px-0">
+                <a href="?view=upload">View progress</a>
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
+        {view === "upload" ? (
+          <UploadScreen params={params} upload={upload} run={run} reload={() => void reload()} />
+        ) : view === "account" ? (
+          <AccountScreen runWithTokenRetry={run} onAccountDeleted={() => window.location.assign("/login")} />
+        ) : target ? (
+          loadingResult || !analysis ? (
+            <LoadingCards />
           ) : (
-            <>
-              <div className="page-heading">
-                <div className="grow">
-                  <div className="title-line">
-                    <h1>{selectedTest?.name || title}</h1>
-                    {study && !selectedTest && (
-                      <StudyActions
-                        id={study}
-                        title={title}
-                        count={
-                          analysis.combined_report_file_names?.length ||
-                          new Set(
-                            analysis.records.map((r) => r.Source_Filename),
-                          ).size
-                        }
-                        run={run}
-                        deleted={async () => {
-                          await reload();
-                          navigate("/dashboard");
-                        }}
-                        renamed={async () => {
-                          await reload();
-                        }}
-                      />
-                    )}
-                  </div>
-                  <p className="soft">
-                    {selectedTest
-                      ? `${selectedTest.category}${selectedTest.printedNames.length ? ` · Printed as ${selectedTest.printedNames.join(", ")}` : ""}`
-                      : `${analysis.combined_report_file_names?.length || new Set(analysis.records.map((r) => r.Source_Filename)).size} reports · ${stats.earliestReportDate && stats.earliestReportDate !== stats.latestReportDate ? `${formatDate(stats.earliestReportDate)} to ` : ""}${formatDate(stats.latestReportDate)}${studyInfo?.consistent_lab_name ? ` · ${studyInfo.consistent_lab_name}` : ""}`}
-                  </p>
-                </div>
-                <div className="row row-wrap">
-                  {study && (
-                    <a
-                      className="btn btn-primary"
-                      href={`?view=upload&study=${study}&profile=${personGroup?.profile_id || ""}`}
-                    >
-                      Add reports
-                    </a>
-                  )}
-                  <details>
-                    <summary className="btn btn-secondary">
-                      {exporting ? "Preparing..." : "Download"}
-                    </summary>
-                    <div className="stack">
-                      <button
-                        className="btn btn-secondary"
-                        onClick={async () => {
-                          try {
-                            await navigator.clipboard.writeText(
-                              `${person}\n${title}\n${formatDate(stats.latestReportDate)}\n${doctorList(tests).join("\n")}`,
-                            );
-                            setNotice("Doctor notes copied");
-                          } catch {
-                            setExportError(
-                              "Could not copy the doctor notes. Please try again.",
-                            );
-                          }
-                        }}
-                      >
-                        Copy notes for the doctor
-                      </button>
-                      <button
-                        className="btn btn-secondary"
-                        disabled={exporting}
-                        onClick={() => void download("pdf")}
-                      >
-                        PDF summary for the doctor
-                      </button>
-                      <button
-                        className="btn btn-secondary"
-                        disabled={exporting}
-                        onClick={() => void download("excel")}
-                      >
-                        Excel sheet of every result
-                      </button>
-                    </div>
-                  </details>
-                </div>
+            <div className="grid gap-6">
+              <div>
+                <h1 className="text-3xl font-semibold tracking-tight">{selectedTest?.name || studyTitle}</h1>
+                <p className="mt-1 text-muted-foreground">
+                  {selectedTest
+                    ? `${selectedTest.category}${selectedTest.printedNames.length ? ` · Printed as ${selectedTest.printedNames.join(", ")}` : ""}`
+                    : `${who} · ${reportCount} reports · ${stats.earliestReportDate && stats.earliestReportDate !== stats.latestReportDate ? `${formatDate(stats.earliestReportDate)} to ` : ""}${formatDate(stats.latestReportDate)}${studyInfo?.consistent_lab_name ? ` · ${studyInfo.consistent_lab_name}` : ""}`}
+                </p>
               </div>
-              {exportError && <p role="alert">{exportError}</p>}
-              <div className="with-rail">
-                <div>
-                  {selectedTest ? (
-                    <TestScreen test={selectedTest} />
-                  ) : (
-                    <ResultsScreen
-                      analysis={analysis}
-                      tests={tests}
-                      base={base}
-                      ask={
-                        <AssistantPanel
-                          key={target}
-                          person={person}
-                          target={target}
-                          run={run}
-                        />
-                      }
-                    />
-                  )}
-                  <Disclaimer />
+              {selectedTest ? (
+                <div className="grid gap-6">
+                  <AssistantPanel key={target + selectedTest.name} person={person} target={target} test={selectedTest.name} run={run} />
+                  <TestScreen test={selectedTest} />
                 </div>
-                {selectedTest && (
-                  <AssistantPanel
-                    key={target}
-                    person={person}
-                    target={target}
-                    test={selectedTest.name}
-                    run={run}
-                  />
-                )}
-              </div>
-            </>
-          )}
-        </main>
-      ) : (
-        <HomeScreen
-          name={
-            auth.user.displayName || auth.user.email?.split("@")[0] || "You"
-          }
-          summary={summary}
-          history={history}
-          reload={() => void reload()}
-          run={run}
-        />
-      )}
-    </>
+              ) : (
+                <ResultsScreen
+                  analysis={analysis}
+                  tests={tests}
+                  base={base}
+                  ask={<AssistantPanel key={target} person={person} target={target} run={run} />}
+                />
+              )}
+              <Disclaimer />
+            </div>
+          )
+        ) : (
+          <HomeScreen name={userName} summary={summary} history={history} reload={() => void reload()} run={run} />
+        )}
+      </div>
+    </AppShell>
   );
 }

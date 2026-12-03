@@ -1,24 +1,28 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { AuthProvider } from "@/lib/auth-context";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { Toaster } from "@/components/ui/sonner";
 import BackendWakeupOverlay from "./BackendWakeupOverlay";
 
 import "./globals.css";
 
-// Fonts ship with the app. next/font/google downloaded them during the build, and when
+// Fonts ship with the app. next/font/google downloads them during the build, and when
 // Google answered badly the Vercel build failed ("An error occurred in next/font").
-const bodyFont = localFont({
-  src: "../node_modules/@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2",
-  weight: "300 900",
-  variable: "--font-body-face",
+const geistSans = localFont({
+  src: "../node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2",
+  weight: "100 900",
+  variable: "--font-sans",
   display: "swap",
 });
 
 export const metadata: Metadata = {
   title: "LabTrail",
-  description:
-    "Follow your family’s lab results over time. Not medical advice.",
+  description: "Follow your family’s lab results over time. Not medical advice.",
 };
+
+// Applies the saved theme before the first paint, so a dark-mode user never sees a white flash.
+const themeScript = `try { const t = localStorage.getItem("health-app.theme"); const dark = t === "dark" || ((!t || t === "system") && matchMedia("(prefers-color-scheme: dark)").matches); document.documentElement.classList.toggle("dark", dark); } catch {}`;
 
 export default function RootLayout({
   children,
@@ -26,17 +30,16 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en-IN" suppressHydrationWarning className={bodyFont.variable}>
+    <html lang="en-IN" suppressHydrationWarning className={geistSans.variable}>
       <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `try { const t = localStorage.getItem("health-app.theme"); if(t === "light" || t === "dark") document.documentElement.dataset.theme = t; else if(t === "system") document.documentElement.dataset.theme = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"; } catch {}`,
-          }}
-        />
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body>
-        <AuthProvider>{children}</AuthProvider>
+      <body className="min-h-svh bg-background font-sans text-foreground antialiased">
+        <TooltipProvider>
+          <AuthProvider>{children}</AuthProvider>
+        </TooltipProvider>
         <BackendWakeupOverlay />
+        <Toaster position="top-center" />
       </body>
     </html>
   );
