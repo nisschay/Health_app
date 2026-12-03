@@ -1,8 +1,8 @@
 "use client";
+import dynamic from "next/dynamic";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useAuth } from "@/lib/auth-context";
 import {
-  fetchProfiles,
   createProfile,
   fetchStudiesDashboard,
   fetchReportHistory,
@@ -18,12 +18,9 @@ import { summariseTests, summariseReportTests, summariseStudy, doctorList } from
 import { displayStudyName, displayTestName, formatDate } from "@/lib/format";
 import AppShell from "./AppShell";
 import HomeScreen from "./HomeScreen";
-import UploadScreen from "./UploadScreen";
 import ResultsScreen from "./ResultsScreen";
 import TestScreen from "./TestScreen";
 import StudyActions from "./StudyActions";
-import AssistantPanel from "./AssistantPanel";
-import AccountScreen from "./AccountScreen";
 import VerifyEmailPanel from "./VerifyEmailPanel";
 import { LoadingCards, Disclaimer } from "./ui";
 import { toast } from "sonner";
@@ -41,6 +38,12 @@ import { relationshipLabel } from "./helpers";
 import { useTokenRetry } from "./useTokenRetry";
 import { ACTIVE_JOB_KEY } from "./types";
 import { useUploadJob } from "./useUploadJob";
+
+// Loaded only when their screen opens, to keep the first dashboard load small.
+const AssistantPanel = dynamic(() => import("./AssistantPanel"));
+const UploadScreen = dynamic(() => import("./UploadScreen"), { loading: LoadingCards });
+const AccountScreen = dynamic(() => import("./AccountScreen"), { loading: LoadingCards });
+
 export default function DashboardPage() {
   const auth = useAuth();
   const run = useTokenRetry();
@@ -110,20 +113,23 @@ export default function DashboardPage() {
   const reload = useCallback(async () => {
     setError("");
     try {
-      const profiles = await run(fetchProfiles);
-      if (!profiles.some((p) => p.relationship === "self"))
-        await run(() =>
-          createProfile({
-            full_name:
-              auth.user?.displayName || auth.user?.email?.split("@")[0] || "Me",
-            relationship: "self",
-          }),
-        );
-      const [s, h] = await run(() =>
+      const hasSelf = (d: DashboardSummary) => d.profiles.some((p) => p.relationship === "self");
+      let [dashboard, reportHistory] = await run(() =>
         Promise.all([fetchStudiesDashboard(), fetchReportHistory()]),
       );
-      setSummary(s);
-      setHistory(h);
+      if (!hasSelf(dashboard)) {
+        // A new account. Another tab may create the profile at the same time, so check again either way.
+        const failure = await run(() =>
+          createProfile({
+            full_name: auth.user?.displayName || auth.user?.email?.split("@")[0] || "Me",
+            relationship: "self",
+          }),
+        ).then(() => null, (e: unknown) => e);
+        dashboard = await run(fetchStudiesDashboard);
+        if (failure && !hasSelf(dashboard)) throw failure;
+      }
+      setSummary(dashboard);
+      setHistory(reportHistory);
     } catch (e) {
       setError(
         e instanceof Error
