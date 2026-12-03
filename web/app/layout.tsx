@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { AuthProvider } from "@/lib/auth-context";
+import { Toaster } from "@/components/ui/sonner";
 import BackendWakeupOverlay from "./BackendWakeupOverlay";
 
 // Tailwind plus the old styles, layered so the two designs can sit side by side (see tailwind.css).
@@ -21,6 +22,18 @@ const displayFont = localFont({
   display: "swap",
 });
 
+// The new screens' font. The old screens keep theirs until they move over.
+const geistSans = localFont({
+  src: "../node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2",
+  weight: "100 900",
+  variable: "--font-sans",
+  display: "swap",
+});
+
+// Applies the saved theme before the first paint, and keeps "System" in step with the device. The old screens
+// read data-theme; the new ones read the "dark" class.
+const themeScript = `try { const m = matchMedia("(prefers-color-scheme: dark)"); const apply = () => { const t = localStorage.getItem("health-app.theme"); const dark = t === "dark" || ((!t || t === "system") && m.matches); document.documentElement.classList.toggle("dark", dark); document.documentElement.dataset.theme = dark ? "dark" : "light"; }; apply(); m.addEventListener("change", apply); } catch {}`;
+
 export const metadata: Metadata = {
   title: "LabTrail",
   description:
@@ -36,18 +49,15 @@ export default function RootLayout({
     <html
       lang="en-IN"
       suppressHydrationWarning
-      className={`${bodyFont.variable} ${displayFont.variable}`}
+      className={`${bodyFont.variable} ${displayFont.variable} ${geistSans.variable}`}
     >
       <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `try { const t = localStorage.getItem("health-app.theme"); if(t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}`,
-          }}
-        />
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body>
         <AuthProvider>{children}</AuthProvider>
         <BackendWakeupOverlay />
+        <Toaster position="top-center" />
       </body>
     </html>
   );

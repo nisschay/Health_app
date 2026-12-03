@@ -1,29 +1,29 @@
+import Brand from "../Brand";
 import type { Metadata } from "next";
 import Link from "next/link";
+import BackLink from "./BackLink";
 
 export const metadata: Metadata = {
   title: "Privacy and data | LabTrail",
   description:
-    "What the LabTrail stores, who processes it, and how to download or delete it.",
+    "What LabTrail stores, who processes it, and how to download or delete it.",
 };
 
 /** Plain statement of what happens to an uploaded report. Linked from sign-in and the upload form. */
 export default function PrivacyPage() {
   return (
     <>
-      <header className="topbar">
-        <div className="topbar-inner">
-          <Link className="brand" href="/dashboard">
-            LabTrail
+      <header className="border-b">
+        <div className="mx-auto flex h-14 max-w-3xl items-center px-6">
+          <Link href="/dashboard">
+            <Brand />
           </Link>
         </div>
       </header>
-      <main className="legal-page">
-        <Link href="/dashboard" className="legal-back">
-          Back to the app
-        </Link>
-        <h1>Privacy and your data</h1>
-        <p className="legal-updated">Last updated 12 November 2026</p>
+      <main className="mx-auto max-w-3xl px-6 py-10 text-[15px] leading-relaxed [&_h2]:mt-8 [&_h2]:mb-2 [&_h2]:text-lg [&_h2]:font-semibold [&_li]:mt-2 [&_p]:text-muted-foreground [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:text-muted-foreground [&_strong]:text-foreground">
+        <BackLink />
+        <h1 className="mt-4 text-3xl font-semibold tracking-tight">Privacy and your data</h1>
+        <p className="mt-1 text-sm">Last updated 3 December 2026</p>
 
         <h2>Not medical advice</h2>
         <p>
@@ -79,7 +79,7 @@ export default function PrivacyPage() {
 
         <h2>Download or delete</h2>
         <p>
-          On the dashboard, under <strong>Your data</strong>, you can download
+          Under <strong>Account and data</strong> in the account menu, you can download
           everything stored about you as one file, or delete your account.
           Deleting removes every report, result, study, profile, saved analysis
           and cached reading, and your sign-in, at once. It cannot be undone.

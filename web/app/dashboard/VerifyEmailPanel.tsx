@@ -1,6 +1,9 @@
 "use client";
-
 import { useState } from "react";
+import { MailCheck } from "lucide-react";
+import Brand from "../Brand";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
 
 type Props = {
   email: string | null;
@@ -10,12 +13,7 @@ type Props = {
 };
 
 /** Shown instead of the dashboard until an email-and-password account confirms its address. */
-export default function VerifyEmailPanel({
-  email,
-  onContinue,
-  onResend,
-  onSignOut,
-}: Props) {
+export default function VerifyEmailPanel({ email, onContinue, onResend, onSignOut }: Props) {
   const [busy, setBusy] = useState<"continue" | "resend" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -25,13 +23,9 @@ export default function VerifyEmailPanel({
     try {
       if (kind === "resend") {
         await onResend();
-        setMessage(
-          "Sent. The link can take a minute to arrive; check spam too.",
-        );
+        setMessage("Sent. The link can take a minute to arrive; check spam too.");
       } else if (!(await onContinue())) {
-        setMessage(
-          "This address is not confirmed yet. Open the link in the email, then press Continue.",
-        );
+        setMessage("This address is not confirmed yet. Open the link in the email, then press Continue.");
       }
     } catch (err) {
       const text = err instanceof Error ? err.message : "";
@@ -46,60 +40,36 @@ export default function VerifyEmailPanel({
   }
 
   return (
-    <main className="auth">
-      <section className="auth-story">
-        <h2 className="display">
-          Follow your family&apos;s lab results over time.
-        </h2>
-        <p>
-          Keep reports together. See what needs attention and what to ask your
-          doctor.
-        </p>
-      </section>
-      <div className="auth-form-side">
-        <section className="auth-card" aria-labelledby="verify-email-heading">
-          <strong>LabTrail</strong>
-          <h1 className="h1" id="verify-email-heading">
-            Confirm your email
-          </h1>
-          <p>
-            We sent a link to <strong>{email ?? "your email address"}</strong>.
-            Open it to confirm the address is yours, then come back and press
-            Continue. Your health reports stay locked to you, so we need to know
-            the address works.
-          </p>
-          <div className="verify-email-actions">
-            <button
-              className="primary-button"
-              type="button"
-              disabled={busy !== null}
-              onClick={() => {
-                void run("continue");
-              }}
-            >
-              {busy === "continue" ? "Checking…" : "I have confirmed, continue"}
-            </button>
-            <button
-              className="secondary-button"
-              type="button"
-              disabled={busy !== null}
-              onClick={() => {
-                void run("resend");
-              }}
-            >
-              {busy === "resend" ? "Sending…" : "Send the email again"}
-            </button>
-            <button className="link-button" type="button" onClick={onSignOut}>
-              Sign out
-            </button>
-          </div>
+    <main className="flex min-h-svh flex-col items-center justify-center gap-6 bg-muted/40 p-6">
+      <Brand />
+      <Card className="w-full max-w-md">
+        <CardHeader>
+          <MailCheck className="mb-2 size-8 text-muted-foreground" />
+          <h1 className="text-xl leading-snug font-medium">Confirm your email</h1>
+          <CardDescription>
+            We sent a link to <b className="break-all text-foreground">{email ?? "your email address"}</b>. Open it, then come back
+            and press Continue. Your health reports stay locked to you, so we need to know the address works.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-2">
+          <Button disabled={busy !== null} onClick={() => void run("continue")}>
+            {busy === "continue" ? "Checking…" : "I've confirmed my email"}
+          </Button>
+          <Button variant="outline" disabled={busy !== null} onClick={() => void run("resend")}>
+            {busy === "resend" ? "Sending…" : "Resend the email"}
+          </Button>
           {message && (
-            <p className="muted-copy" role="status">
+            <p className="text-sm text-muted-foreground" role="status">
               {message}
             </p>
           )}
-        </section>
-      </div>
+        </CardContent>
+        <CardFooter>
+          <Button variant="link" className="px-0 text-muted-foreground" onClick={onSignOut}>
+            Use a different email
+          </Button>
+        </CardFooter>
+      </Card>
     </main>
   );
 }
