@@ -63,13 +63,22 @@ def test_migrations_build_exactly_the_model_schema(blank_engine):
     run_migrations(eng)  # idempotent
 
 
+def _head_revision() -> str:
+    from pathlib import Path
+
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    return ScriptDirectory.from_config(Config(str(Path(__file__).resolve().parents[1] / "backend_api" / "alembic.ini"))).get_current_head()
+
+
 def test_a_database_created_before_alembic_is_stamped_then_upgraded(blank_engine):
     """Production predates Alembic: it must be adopted, not recreated, and still gain the new tables."""
     eng = blank_engine
     _create_pre_alembic_schema(eng)
     run_migrations(eng)
     with eng.connect() as conn:
-        assert conn.execute(text("select version_num from alembic_version")).scalar() == "0004"
+        assert conn.execute(text("select version_num from alembic_version")).scalar() == _head_revision()
     assert {"report_findings", "report_jobs"} <= set(inspect(eng).get_table_names())
 
 
@@ -516,3 +525,17 @@ def test_another_users_study_looks_missing(db):
     with pytest.raises(HTTPException) as err:
         main.get_combined_study_report(study_id=study.id, user=RequestUser(user_id="uid-2", email=None), db=db)
     assert err.value.status_code == 404
+
+
+def test_a_converted_reading_keeps_what_the_report_printed():
+    """Platelets in lakh are stored per µL; the record still says what the lab wrote."""
+    row = {"Test_Name": "Platelet Count", "Original_Test_Name": "Platelet Count", "Result": "2.5", "Unit": "lakh/cumm",
+           "Reference_Range": "1.5 - 4.1", "Status": "Normal", "Test_Date": "05-03-2024", "Test_Category": "Haematology"}
+    (finding,) = findings_from_records(uuid.uuid4(), [row], "a.pdf")
+    report = Report(file_name="a.pdf", lab_name="Sample Diagnostics", uploaded_at=datetime(2024, 3, 6, 10, 0))
+    record = record_from_finding(finding, report)
+    assert (record["Result"], record["Unit"], record["Reference_Range"]) == ("250000", "/µL", "150000 - 410000")
+    assert (record["Printed_Result"], record["Printed_Unit"], record["Printed_Range"]) == ("2.5", "lakh/cumm", "1.5 - 4.1")
+    assert record["Lab_Name"] == "Sample Diagnostics"
+    assert record["Uploaded_At"] == "2024-03-06T10:00:00"
+    assert record_from_finding(finding)["Lab_Name"] is None

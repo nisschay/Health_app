@@ -11,8 +11,8 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
-# Bump when normalisation output changes shape; the backfill re-normalises older rows.
-NORMALIZATION_VERSION = 9
+# Bump when normalisation output or the findings built from it change; startup rebuilds older reports.
+NORMALIZATION_VERSION = 10
 
 CANONICAL_CATEGORIES = [
     "Haematology",

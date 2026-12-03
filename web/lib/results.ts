@@ -43,6 +43,15 @@ export function parseRefRange(text?: string | null): {
       : { low: null, high: Number(single[2]) };
   return { low: null, high: null };
 }
+/** What the report printed, when the app shows it differently (a count converted to one unit). */
+export function printedAs(r: MedicalRecord): string | null {
+  const result = r.Printed_Result?.trim() ?? "",
+    unit = r.Printed_Unit?.trim() ?? "";
+  if (!result) return null;
+  if (result === String(r.Result ?? "").trim() && unit === (r.Unit ?? "").trim()) return null;
+  const range = r.Printed_Range?.trim();
+  return `${result}${unit ? ` ${unit}` : ""}${range ? `, range ${range}` : ""}`;
+}
 export function toReading(r: MedicalRecord) {
   return {
     date: r.Test_Date ?? null,
@@ -57,9 +66,22 @@ export function toReading(r: MedicalRecord) {
     lab: r.Lab_Name ?? null,
     file: r.Source_Filename ?? null,
     printedName: r.Original_Test_Name ?? null,
+    printed: printedAs(r),
+    /** The day the report was added, as YYYY-MM-DD. */
+    added: r.Uploaded_At?.slice(0, 10) ?? null,
   };
 }
 export type Reading = ReturnType<typeof toReading>;
+/**
+ * Where a number's status comes from: the lab's printed range, or the lab's own flag
+ * (no range to compare with, or a flag the range does not explain). Null for text results.
+ */
+export function statusBasis(r: Reading): "range" | "flag" | null {
+  if (r.status === "none" || r.value === null) return null;
+  if (r.low === null && r.high === null) return "flag";
+  const inside = !(r.low !== null && r.value < r.low) && !(r.high !== null && r.value > r.high);
+  return (r.status === "normal") === inside ? "range" : "flag";
+}
 export type Verdict =
   "better" | "worse" | "same" | "back-in-range" | "first" | null;
 const outside = (r: Reading) => !["normal", "none"].includes(r.status);
