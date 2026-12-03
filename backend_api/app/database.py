@@ -165,6 +165,10 @@ class ReportFinding(Base):
     status = Column(String(32), nullable=False)
     source_filename = Column(String(512), nullable=True)
     aliases = Column(JSONB, nullable=True)
+    # As the report printed them. result_text, unit and reference_range may be in a common unit instead.
+    printed_result = Column(String(256), nullable=True)
+    printed_unit = Column(String(64), nullable=True)
+    printed_range = Column(String(256), nullable=True)
 
 
 class ReportJob(Base):
