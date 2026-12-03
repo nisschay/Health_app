@@ -152,6 +152,18 @@ export function summariseTests(records: MedicalRecord[]) {
   });
 }
 export type TestSummary = ReturnType<typeof summariseTests>[number];
+
+export function summariseReportTests(records: MedicalRecord[], reportRecords: MedicalRecord[]) {
+  const report = summariseTests(reportRecords);
+  const datesByTest = new Map(report.map((test) => [test.name, test.latest.time]));
+  const earlier = records.filter((record) => {
+    const name = record.Test_Name || record.Original_Test_Name || "Unnamed test";
+    const reportDate = datesByTest.get(name) ?? Number.MAX_SAFE_INTEGER;
+    return reportDate !== Number.MAX_SAFE_INTEGER && parseMedicalDate(record.Test_Date) < reportDate;
+  });
+  // The selected report supplies the latest value, even when another report has the same date.
+  return summariseTests([...reportRecords, ...earlier]);
+}
 export function summariseStudy(tests: TestSummary[]) {
   const dates = Array.from(
     new Set(

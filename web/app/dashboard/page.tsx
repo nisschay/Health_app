@@ -14,9 +14,8 @@ import {
   type AnalysisResponse,
   type ReportJob,
 } from "@/lib/api";
-import { summariseTests, summariseStudy, doctorList } from "@/lib/results";
+import { summariseTests, summariseReportTests, summariseStudy, doctorList } from "@/lib/results";
 import { displayStudyName, displayTestName, formatDate } from "@/lib/format";
-import { parseMedicalDate } from "@/lib/medicalDate";
 import AppShell from "./AppShell";
 import HomeScreen from "./HomeScreen";
 import UploadScreen from "./UploadScreen";
@@ -212,15 +211,11 @@ export default function DashboardPage() {
         : null,
     [analysis, report],
   );
-  // One report: each of its tests as of that report's date, so "was X" still compares with the reading before it.
-  const tests = useMemo(() => {
-    if (!reportRecords || !analysis) return allTests;
-    const until = Math.max(...reportRecords.map((r) => parseMedicalDate(r.Test_Date)));
-    const names = new Set(reportRecords.map((r) => r.Test_Name || r.Original_Test_Name || "Unnamed test"));
-    return summariseTests(analysis.records.filter((r) => parseMedicalDate(r.Test_Date) <= until)).filter((t) =>
-      names.has(t.name),
-    );
-  }, [reportRecords, analysis, allTests]);
+  // One report: its own readings, compared only with readings dated before it.
+  const tests = useMemo(
+    () => (reportRecords && analysis ? summariseReportTests(analysis.records, reportRecords) : allTests),
+    [reportRecords, analysis, allTests],
+  );
   const selectedTest = allTests.find((t) => t.name === params.get("test"));
   const personGroup = summary?.profiles.find((p) =>
     p.studies.some((s) => s.id === study),
