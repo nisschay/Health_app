@@ -274,9 +274,6 @@ export type DashboardSummary = {
   profiles: DashboardProfileGroup[];
 };
 
-export function getApiBaseUrl(): string {
-  return API_BASE_URL;
-}
 
 async function parseJsonResponse<T>(response: Response): Promise<T> {
   if (!response.ok) {
@@ -322,7 +319,7 @@ export class JobNotFoundError extends Error {
 /** A poll that failed for a reason worth retrying: network down, server waking up, or overloaded. */
 class TransientPollError extends Error {}
 
-export async function fetchJob(jobId: string, signal?: AbortSignal): Promise<ReportJob> {
+async function fetchJob(jobId: string, signal?: AbortSignal): Promise<ReportJob> {
   let response: Response;
   try {
     response = await authBackendFetch(`/api/v1/reports/jobs/${jobId}`, { signal });

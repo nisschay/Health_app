@@ -49,20 +49,6 @@ export function getDirectApiBaseUrl(): string {
   );
 }
 
-export function getServerBackendBaseUrl(): string {
-  const raw = (
-    normalizeEnvBaseUrl(process.env.NEXT_PUBLIC_DIRECT_API_URL)
-    ?? normalizeEnvBaseUrl(process.env.NEXT_PUBLIC_API_BASE_URL)
-    ?? normalizeEnvBaseUrl(process.env.NEXT_PUBLIC_API_URL)
-    ?? fallbackDirectBaseUrl()
-  );
-
-  if (raw.startsWith("/")) {
-    return fallbackDirectBaseUrl();
-  }
-
-  return raw;
-}
 
 export function buildApiUrl(
   baseUrl: string,

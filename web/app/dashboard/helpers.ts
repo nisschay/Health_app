@@ -9,11 +9,6 @@ export function createChatMessageId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
-export function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
-}
 
 export function toApiChatHistory(messages: ChatMessage[]): ChatTurn[] {
   return messages
@@ -24,40 +19,8 @@ export function toApiChatHistory(messages: ChatMessage[]): ChatTurn[] {
     }));
 }
 
-export function isConcerningStatus(status: string | null | undefined): boolean {
-  const normalized = status?.toLowerCase();
-  return normalized === "high" || normalized === "low" || normalized === "critical" || normalized === "positive" || normalized === "flagged";
-}
 
-export function fmtRelativeDate(iso: string) {
-  try {
-    const value = new Date(iso).getTime();
-    if (Number.isNaN(value)) return "Unknown";
-    const deltaMs = Date.now() - value;
-    const days = Math.floor(deltaMs / 86400000);
-    if (days <= 0) return "Today";
-    if (days === 1) return "1 day ago";
-    if (days < 30) return `${days} days ago`;
-    const months = Math.floor(days / 30);
-    if (months === 1) return "1 month ago";
-    return `${months} months ago`;
-  } catch {
-    return "Unknown";
-  }
-}
 
-export function fmtRange(start: string | null, end: string | null): string {
-  if (!start && !end) return "No reports yet";
-  const toLabel = (v: string) => {
-    try {
-      return new Date(v).toLocaleDateString("en-IN", { month: "short", year: "numeric" });
-    } catch {
-      return v;
-    }
-  };
-  if (start && end) return `${toLabel(start)} - ${toLabel(end)}`;
-  return toLabel(start ?? end ?? "");
-}
 
 export function relationshipLabel(value: string): string {
   const clean = (value || "").trim();
@@ -65,11 +28,6 @@ export function relationshipLabel(value: string): string {
   return clean.charAt(0).toUpperCase() + clean.slice(1);
 }
 
-export function normalizeSourceFileName(value: string | null | undefined): string {
-  if (!value) return "";
-  const normalized = value.replace(/\\/g, "/").split("/").pop() ?? value;
-  return normalized.trim().toLowerCase();
-}
 
 /** "study-<uuid>" or "history-<id>": what the assistant answers about. */
 export function chatTarget(activeId: string | null): { studyId: string } | { analysisId: number } | null {
@@ -81,19 +39,7 @@ export function chatTarget(activeId: string | null): { studyId: string } | { ana
   return null;
 }
 
-export function shouldRetryWithFreshToken(error: unknown): boolean {
-  return error instanceof AuthError;
-}
 
-export function formatChatTimestamp(createdAt: number): string {
-  if (Date.now() - createdAt < 60_000) {
-    return "Just now";
-  }
-  return new Date(createdAt).toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
 
 export function splitAssistantResponseForSources(content: string): { body: string; sources: string | null } {
   const normalized = content.replace(/\r\n/g, "\n").trim();
