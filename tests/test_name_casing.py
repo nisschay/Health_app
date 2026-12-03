@@ -12,12 +12,14 @@ from backend_api.app.normalization import normalize_test_name
         ("Vitamin D 25-OH", "25-OH Vitamin D (Total)"),
         ("TSH Ultrasensitive", "Thyroid Stimulating Hormone (TSH)"),
         ("RBC Count", "Red Blood Cell Count (RBC)"),
+        ("T3, Total", "Triiodothyronine (T3)"),
+        ("PUS CELLS", "Pus Cells (Urine)"),
         # Names with no alias keep the lab's casing conventions.
         ("HBSAG", "HBsAg"),
         ("Dengue NS1 Antigen", "Dengue NS1 Antigen"),
-        ("PUS CELLS", "Pus Cells"),
+        ("PLATELET ADEQUACY", "Platelet Adequacy"),
         ("RH Factor", "Rh Factor"),
-        ("T3, Total", "T3, Total"),
+        ("C-Peptide,Fasting,Serum", "C-Peptide,Fasting,Serum"),
         ("random xyz-ab test", "Random XYZ-AB Test"),
     ],
 )

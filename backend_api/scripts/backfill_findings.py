@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Re-normalise every stored report and rebuild its report_findings rows. Safe to re-run.
 
-Run this after a normaliser change. Reports that merely lack findings are filled in
-automatically at server start; this script rebuilds all of them, in one transaction.
+Server start already rebuilds reports that lack findings or were normalised by an older
+NORMALIZATION_VERSION; this script rebuilds all of them, in one transaction.
 """
 from __future__ import annotations
 
