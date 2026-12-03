@@ -12,7 +12,7 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 # Bump when normalisation output changes shape; the backfill re-normalises older rows.
-NORMALIZATION_VERSION = 8
+NORMALIZATION_VERSION = 9
 
 CANONICAL_CATEGORIES = [
     "Haematology",
@@ -1273,6 +1273,8 @@ _NOTHING_FOUND = re.compile(
     r"\s*\.?\s*(?:\(?\s*(?:h|l|hi|lo|high|low|\*+)\s*\)?)?\s*$",
     re.IGNORECASE,
 )
+# A lab's H/L/* printed after a result ("Nil L", "8-10 H"); "Present ++" keeps its pluses.
+_PRINTED_FLAG = re.compile(r"\s+\(?\s*(?:hh?|ll?|high|low|\*+)\s*\)?\s*$", re.IGNORECASE)
 _CELL_COUNT_RESULT = re.compile(r"\d|occasional|few|plenty|many|numerous|loaded|full\s+field", re.IGNORECASE)
 
 
@@ -1291,6 +1293,8 @@ def normalize_record(record: dict[str, Any]) -> dict[str, Any]:
 
     heading = canonicalize_category(normalized.get("Test_Category"))
     result, unit = normalized.get("Result"), normalized.get("Unit")
+    if isinstance(result, str) and _PRINTED_FLAG.search(result) and _PRINTED_FLAG.sub("", result).strip():
+        result = normalized["Result"] = _PRINTED_FLAG.sub("", result)  # the flag is in Status
     urine = bool(raw_name_text) and is_urine_reading(raw_name_text, heading, result, unit)
     name = normalize_test_name(raw_name_text, urine=urine)
     if name == f"Pus Cells{URINE_SUFFIX}" and _is_dipstick_leucocytes(raw_name_text, result, unit):

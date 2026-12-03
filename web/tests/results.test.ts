@@ -89,13 +89,13 @@ describe("latest readings and verdicts", () => {
       ])[0]?.verdict,
     ).toBe("same");
   });
-  it("ignores duplicate days and does not use unknown dates as latest", () => {
+  it("keeps one reading per day and does not use unknown dates as latest", () => {
     const t = summariseTests([
       row(30, "2025-01-01", "High"),
       row(15, "2025-01-01", "Normal"),
       row(100, "unknown", "Critical"),
     ])[0]!;
-    expect(t.latest.value).toBe(15);
+    expect(t.latest.value).toBe(30); // the day's out-of-range reading is never hidden
     expect(t.readings).toHaveLength(2);
   });
   it("handles one reading, text results and mixed units", () => {
@@ -133,5 +133,16 @@ describe("latest readings and verdicts", () => {
       summariseStudy(summariseTests([row(15, "2025-01-01", "Unknown")]))
         .inRange,
     ).toBe(0);
+  });
+});
+describe("two readings of one test on one day", () => {
+  it("keeps the one outside range, whichever comes first", () => {
+    const high = row(30, "02-12-2026", "High");
+    const normal = row(15, "02-12-2026", "Normal");
+    for (const rows of [[high, normal], [normal, high]]) {
+      const [test] = summariseTests(rows);
+      expect(test!.latest.status).toBe("high");
+      expect(test!.needsAttention).toBe(true);
+    }
   });
 });
