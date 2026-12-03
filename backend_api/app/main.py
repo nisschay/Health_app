@@ -77,6 +77,10 @@ from .security import (
 from .services import MedicalAnalysisService
 
 logger = logging.getLogger(__name__)
+# The app's own notes (which model answered, how long it took) at INFO; libraries such as httpx stay at WARNING.
+if not logging.getLogger().handlers:
+    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
+logging.getLogger("backend_api").setLevel(logging.INFO)
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
