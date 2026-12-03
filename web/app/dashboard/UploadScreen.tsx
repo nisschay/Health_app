@@ -9,7 +9,7 @@ import {
   type StudySummary,
 } from "@/lib/api";
 import type { UploadJobState } from "./useUploadJob";
-import { formatFileSize } from "./helpers";
+import { formatFileSize, relationshipLabel } from "./helpers";
 import { displayStudyName } from "@/lib/format";
 import { Check, FileText, Loader2, Upload, X } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -85,6 +85,8 @@ export default function UploadScreen({
   const [name, setName] = useState("");
   const [relation, setRelation] = useState("father");
   const [other, setOther] = useState("");
+  // "self" is reserved for the account's own profile.
+  const customRelation = other.trim().toLowerCase() === "self" ? "" : other.trim();
   const [dob, setDob] = useState("");
   const [studyName, setStudyName] = useState("");
   const [description, setDescription] = useState("");
@@ -398,21 +400,28 @@ export default function UploadScreen({
                     <Label htmlFor="person-relation">Relationship</Label>
                     <select
                       id="person-relation"
-                      className="h-9 rounded-md border border-input bg-transparent px-2 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none w-full capitalize"
+                      className="h-9 rounded-md border border-input bg-transparent px-2 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none w-full"
                       value={relation}
                       onChange={(e) => setRelation(e.target.value)}
                     >
                       {["father", "mother", "spouse", "son", "daughter", "brother", "sister", "grandparent", "friend", "other"].map((r) => (
                         <option key={r} value={r}>
-                          {r}
+                          {r === "other" ? "Other (type it)" : relationshipLabel(r)}
                         </option>
                       ))}
                     </select>
                   </div>
                   {relation === "other" && (
                     <div className="grid gap-2">
-                      <Label htmlFor="person-other">Relationship name</Label>
-                      <Input id="person-other" value={other} onChange={(e) => setOther(e.target.value)} />
+                      <Label htmlFor="person-other">What are they to you?</Label>
+                      <Input
+                        id="person-other"
+                        autoFocus
+                        maxLength={64}
+                        placeholder="For example, father-in-law"
+                        value={other}
+                        onChange={(e) => setOther(e.target.value)}
+                      />
                     </div>
                   )}
                   <div className="grid gap-2">
@@ -422,14 +431,14 @@ export default function UploadScreen({
                   <div className="flex gap-2 sm:col-span-2">
                     <Button
                       type="button"
-                      disabled={!name.trim() || pending || (relation === "other" && !other.trim())}
+                      disabled={!name.trim() || pending || (relation === "other" && !customRelation)}
                       onClick={async () => {
                         setPending(true);
                         try {
                           const p = await run(() =>
                             createProfile({
                               full_name: name.trim(),
-                              relationship: relation === "other" ? other.trim() : relation,
+                              relationship: relation === "other" ? customRelation : relation,
                               date_of_birth: dob || null,
                             }),
                           );
