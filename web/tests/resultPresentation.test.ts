@@ -64,7 +64,15 @@ describe("study headline", () => {
 
   it("does not call unclassified results in range", () => {
     expect(studyHeadline(study([{ name: "A", status: "Normal" }, { name: "B", status: "N/A", range: "" }]))).toBe(
-      "1 of 2 tests are inside the lab's range",
+      "1 of 2 tests is inside the lab's range",
+    );
+  });
+
+  it("agrees in number, including for a single test", () => {
+    expect(studyHeadline(study([{ name: "A", status: "High" }]))).toBe("The one test is outside the lab's range");
+    expect(studyHeadline(study([{ name: "A", status: "Normal" }]))).toBe("The one test is inside the lab's range");
+    expect(studyHeadline(study([{ name: "A", status: "High" }, { name: "B", status: "Low" }, { name: "C", status: "Normal" }]))).toBe(
+      "2 of 3 tests are outside the lab's range",
     );
   });
 
