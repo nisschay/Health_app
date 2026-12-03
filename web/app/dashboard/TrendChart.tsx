@@ -34,6 +34,8 @@ export default function TrendChart({ test }: { test: TestSummary }) {
   const lo = Math.floor((min - pad) / step) * step, hi = Math.ceil((max + pad) / step) * step;
   const domain = [lo, hi];
   const ticks = Array.from({ length: Math.round((hi - lo) / step) + 1 }, (_, i) => +(lo + i * step).toFixed(6));
+  // Wide enough for the longest label: a fixed 58px cut "5,00,000" to ",00,000".
+  const axisWidth = Math.max(40, 12 + 7.5 * Math.max(...ticks.map((t) => formatAmount(t).length)));
   return (
     <>
       <div
@@ -57,7 +59,7 @@ export default function TrendChart({ test }: { test: TestSummary }) {
               }
               stroke="var(--muted-foreground)" fontSize={12}
             />
-            <YAxis domain={domain} ticks={ticks} width={58} stroke="var(--muted-foreground)" fontSize={12} tickFormatter={(v: number) => formatAmount(v)} />
+            <YAxis domain={domain} ticks={ticks} width={axisWidth} stroke="var(--muted-foreground)" fontSize={12} tickFormatter={(v: number) => formatAmount(v)} />
             {(low !== null || high !== null) && (
               <ReferenceArea
                 y1={low ?? domain[0]}
