@@ -19,6 +19,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Field } from "@/components/ui/field";
+import { NativeSelect } from "@/components/ui/native-select";
 import { cn } from "cn";
 
 function Choice({ selected, onClick, children, dashed = false }: { selected?: boolean; onClick: () => void; children: React.ReactNode; dashed?: boolean }) {
@@ -28,9 +30,8 @@ function Choice({ selected, onClick, children, dashed = false }: { selected?: bo
       aria-pressed={selected}
       onClick={onClick}
       className={cn(
-        "flex min-h-14 flex-col items-start justify-center rounded-lg border px-4 py-2 text-left text-sm transition-colors hover:bg-muted/50",
-        selected && "border-primary bg-muted ring-1 ring-primary",
-        dashed && "border-dashed text-muted-foreground",
+        "flex min-h-14 flex-col items-start justify-center rounded-lg border px-4 py-2 text-left text-sm transition-colors outline-none hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+        selected ? "border-primary bg-accent text-accent-foreground hover:bg-accent" : dashed && "border-dashed text-muted-foreground",
       )}
     >
       {children}
@@ -391,29 +392,21 @@ export default function UploadScreen({
                 </Choice>
               </div>
               {newPerson && (
-                <div className="grid gap-4 rounded-lg border bg-muted/30 p-4 sm:grid-cols-2">
-                  <div className="grid gap-2">
-                    <Label htmlFor="person-name">Full name</Label>
+                <div className="grid max-w-sm gap-4 pt-2">
+                  <Field label="Full name" htmlFor="person-name">
                     <Input id="person-name" value={name} onChange={(e) => setName(e.target.value)} />
-                  </div>
-                  <div className="grid gap-2">
-                    <Label htmlFor="person-relation">Relationship</Label>
-                    <select
-                      id="person-relation"
-                      className="h-9 rounded-md border border-input bg-transparent px-2 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none w-full"
-                      value={relation}
-                      onChange={(e) => setRelation(e.target.value)}
-                    >
+                  </Field>
+                  <Field label="Relationship" htmlFor="person-relation">
+                    <NativeSelect id="person-relation" value={relation} onChange={(e) => setRelation(e.target.value)}>
                       {["father", "mother", "spouse", "son", "daughter", "brother", "sister", "grandparent", "friend", "other"].map((r) => (
                         <option key={r} value={r}>
                           {r === "other" ? "Other (type it)" : relationshipLabel(r)}
                         </option>
                       ))}
-                    </select>
-                  </div>
+                    </NativeSelect>
+                  </Field>
                   {relation === "other" && (
-                    <div className="grid gap-2">
-                      <Label htmlFor="person-other">What are they to you?</Label>
+                    <Field label="What are they to you?" htmlFor="person-other">
                       <Input
                         id="person-other"
                         autoFocus
@@ -422,13 +415,12 @@ export default function UploadScreen({
                         value={other}
                         onChange={(e) => setOther(e.target.value)}
                       />
-                    </div>
+                    </Field>
                   )}
-                  <div className="grid gap-2">
-                    <Label htmlFor="person-dob">Date of birth (optional)</Label>
+                  <Field label="Date of birth (optional)" htmlFor="person-dob">
                     <Input id="person-dob" type="date" value={dob} onChange={(e) => setDob(e.target.value)} />
-                  </div>
-                  <div className="flex gap-2 sm:col-span-2">
+                  </Field>
+                  <div className="flex gap-2 pt-1">
                     <Button
                       type="button"
                       disabled={!name.trim() || pending || (relation === "other" && !customRelation)}
@@ -484,9 +476,8 @@ export default function UploadScreen({
                     </Choice>
                   </div>
                   {!study && (
-                    <div className="grid gap-4">
-                      <div className="grid gap-2">
-                        <Label htmlFor="study-name">Study name</Label>
+                    <div className="grid max-w-sm gap-4 pt-2">
+                      <Field label="Study name" htmlFor="study-name">
                         <Input
                           id="study-name"
                           maxLength={60}
@@ -494,11 +485,10 @@ export default function UploadScreen({
                           value={studyName || suggested}
                           onChange={(e) => setStudyName(e.target.value)}
                         />
-                      </div>
-                      <div className="grid gap-2">
-                        <Label htmlFor="study-note">Note (optional)</Label>
+                      </Field>
+                      <Field label="Note (optional)" htmlFor="study-note">
                         <Textarea id="study-note" maxLength={200} value={description} onChange={(e) => setDescription(e.target.value)} />
-                      </div>
+                      </Field>
                     </div>
                   )}
                 </>

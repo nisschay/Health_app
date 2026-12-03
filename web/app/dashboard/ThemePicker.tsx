@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
+import { NativeSelect } from "@/components/ui/native-select";
 
 const THEME_KEY = "health-app.theme";
 
@@ -19,11 +20,10 @@ export function ThemePicker() {
       : localStorage.getItem(THEME_KEY) || "system",
   );
   return (
-    <div className="grid gap-2">
-      <Label htmlFor="theme">Theme</Label>
-      <select
+    <Field label="Theme" htmlFor="theme">
+      <NativeSelect
         id="theme"
-        className="h-9 rounded-md border border-input bg-transparent px-2 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none w-48"
+        className="w-48"
         value={theme}
         onChange={(e) => {
           const t = e.target.value;
@@ -35,7 +35,7 @@ export function ThemePicker() {
         <option value="system">System</option>
         <option value="light">Light</option>
         <option value="dark">Dark</option>
-      </select>
-    </div>
+      </NativeSelect>
+    </Field>
   );
 }
