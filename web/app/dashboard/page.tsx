@@ -23,6 +23,8 @@ import ReportResults from "./ReportResults";
 import TestScreen from "./TestScreen";
 import StudyActions from "./StudyActions";
 import VerifyEmailPanel from "./VerifyEmailPanel";
+import { AskPrompt, AskProvider } from "./ask";
+import { buildReportLinks } from "./reportLinks";
 import { LoadingCards, Disclaimer } from "./ui";
 import { toast } from "sonner";
 import { ArrowLeft, ChevronDown, ClipboardCopy, FileDown, FileSpreadsheet, FileText, Stethoscope, Upload } from "lucide-react";
@@ -41,7 +43,6 @@ import { ACTIVE_JOB_KEY } from "./types";
 import { useUploadJob } from "./useUploadJob";
 
 // Loaded only when their screen opens, to keep the first dashboard load small.
-const AssistantPanel = dynamic(() => import("./AssistantPanel"));
 const UploadScreen = dynamic(() => import("./UploadScreen"), { loading: LoadingCards });
 const AccountScreen = dynamic(() => import("./AccountScreen"), { loading: LoadingCards });
 
@@ -223,6 +224,7 @@ export default function DashboardPage() {
     () => (reportRecords && analysis ? summariseReportTests(analysis.records, reportRecords) : allTests),
     [reportRecords, analysis, allTests],
   );
+  const reportLinks = useMemo(() => buildReportLinks(analysis?.records ?? [], base), [analysis, base]);
   const reportBase = report ? `${base}&report=${encodeURIComponent(report)}` : base;
   const selectedTest = tests.find((t) => t.name === params.get("test"));
   const personGroup = summary?.profiles.find((p) =>
@@ -479,88 +481,83 @@ export default function DashboardPage() {
         ) : view === "account" ? (
           <AccountScreen runWithTokenRetry={run} onAccountDeleted={() => window.location.assign("/login")} />
         ) : target ? (
-          loadError ? (
-            <div className="grid max-w-xl gap-4">
-              {heading("These results could not be opened", loadError)}
-              <div className="flex gap-2">
-                <Button onClick={() => setRetryKey((k) => k + 1)}>Try again</Button>
-                <Button variant="outline" asChild>
-                  <a href="/dashboard">Back to home</a>
-                </Button>
-              </div>
-            </div>
-          ) : loadingResult || !analysis ? (
-            <LoadingCards />
-          ) : (
-            <div className="grid gap-6">
-              {selectedTest
-                ? heading(
-                    displayTestName(selectedTest.name),
-                    `${who} · ${selectedTest.category}${selectedTest.printedNames.length ? ` · On the report as ${selectedTest.printedNames.join(", ")}` : ""}`,
-                  )
-                : reportTitle
-                  ? (
-                    <header className="grid gap-4 rounded-xl border border-hero-border bg-hero p-5 text-hero-foreground md:grid-cols-[minmax(0,1fr)_auto] md:items-start md:p-6">
-                      <div className="min-w-0">
-                        <div className="text-sm font-medium text-hero-muted">{who}</div>
-                        <h1 tabIndex={-1} className="mt-1 text-2xl font-semibold tracking-tight outline-none md:text-3xl">
-                          {reportTitle}
-                        </h1>
-                        <p className="mt-1 text-sm text-hero-muted">{reportRecords?.[0]?.Lab_Name || "Lab not recorded"}</p>
-                        <p className="mt-3 flex items-start gap-2 text-xs text-hero-muted [overflow-wrap:anywhere]">
-                          <FileText className="size-4 shrink-0" aria-hidden="true" /> {report}
-                        </p>
-                      </div>
-                      <a href={`/dashboard${base}#reports`} className="inline-flex w-fit items-center gap-2 text-sm font-medium underline-offset-4 hover:underline">
-                        <ArrowLeft className="size-4" aria-hidden="true" /> {study ? "All reports in this study" : "Back to analysis"}
-                      </a>
-                    </header>
-                  )
-                  : heading(
-                      studyTitle,
-                      `${who} · ${reportCount} reports · ${stats.earliestReportDate && stats.earliestReportDate !== stats.latestReportDate ? `${formatDate(stats.earliestReportDate)} to ` : ""}${formatDate(stats.latestReportDate)}${studyInfo?.consistent_lab_name ? ` · ${studyInfo.consistent_lab_name}` : ""}`,
-                    )}
-              {selectedTest ? (
-                <div className="grid gap-6">
-                  {reportTitle && (
-                    <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium text-primary">
-                      <a href={`/dashboard${reportBase}`} className="inline-flex items-center gap-2 hover:underline">
-                        <ArrowLeft className="size-4" aria-hidden="true" /> Back to report
-                      </a>
-                      <a href={`/dashboard${base}&test=${encodeURIComponent(selectedTest.name)}`} className="hover:underline">
-                        View full test history
-                      </a>
-                    </div>
-                  )}
-                  <TestScreen test={selectedTest} base={base} report={!!reportTitle} />
-                  <AssistantPanel
-                    key={target + selectedTest.name}
-                    person={person}
-                    scope={studyTitle}
-                    target={target}
-                    test={selectedTest.name}
-                    run={run}
-                  />
+          <AskProvider key={target} person={person} scope={studyTitle} target={target} test={selectedTest?.name} reportLinks={reportLinks} run={run}>
+            {loadError ? (
+              <div className="grid max-w-xl gap-4">
+                {heading("These results could not be opened", loadError)}
+                <div className="flex gap-2">
+                  <Button onClick={() => setRetryKey((k) => k + 1)}>Try again</Button>
+                  <Button variant="outline" asChild>
+                    <a href="/dashboard">Back to home</a>
+                  </Button>
                 </div>
-              ) : reportTitle ? (
-                <ReportResults
-                  key={reportBase}
-                  tests={tests}
-                  base={reportBase}
-                  ask={<AssistantPanel key={target} person={person} scope={studyTitle} target={target} run={run} />}
-                />
-              ) : (
-                <ResultsScreen
-                  key={target}
-                  analysis={analysis}
-                  tests={tests}
-                  base={base}
-                  ask={<AssistantPanel key={target} person={person} scope={studyTitle} target={target} run={run} />}
-                />
-              )}
-              <Disclaimer />
-            </div>
-          )
+              </div>
+            ) : loadingResult || !analysis ? (
+              <LoadingCards />
+            ) : (
+              <div className="grid gap-6">
+                {selectedTest
+                  ? heading(
+                      displayTestName(selectedTest.name),
+                      `${who} · ${selectedTest.category}${selectedTest.printedNames.length ? ` · On the report as ${selectedTest.printedNames.join(", ")}` : ""}`,
+                    )
+                  : reportTitle
+                    ? (
+                      <header className="grid gap-4 rounded-xl border border-hero-border bg-hero p-5 text-hero-foreground md:grid-cols-[minmax(0,1fr)_auto] md:items-start md:p-6">
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium text-hero-muted">{who}</div>
+                          <h1 tabIndex={-1} className="mt-1 text-2xl font-semibold tracking-tight outline-none md:text-3xl">
+                            {reportTitle}
+                          </h1>
+                          <p className="mt-1 text-sm text-hero-muted">{reportRecords?.[0]?.Lab_Name || "Lab not recorded"}</p>
+                          <p className="mt-3 flex items-start gap-2 text-xs text-hero-muted [overflow-wrap:anywhere]">
+                            <FileText className="size-4 shrink-0" aria-hidden="true" /> {report}
+                          </p>
+                        </div>
+                        <a href={`/dashboard${base}#reports`} className="inline-flex w-fit items-center gap-2 text-sm font-medium underline-offset-4 hover:underline">
+                          <ArrowLeft className="size-4" aria-hidden="true" /> {study ? "All reports in this study" : "Back to analysis"}
+                        </a>
+                      </header>
+                    )
+                    : heading(
+                        studyTitle,
+                        `${who} · ${reportCount} reports · ${stats.earliestReportDate && stats.earliestReportDate !== stats.latestReportDate ? `${formatDate(stats.earliestReportDate)} to ` : ""}${formatDate(stats.latestReportDate)}${studyInfo?.consistent_lab_name ? ` · ${studyInfo.consistent_lab_name}` : ""}`,
+                      )}
+                {selectedTest ? (
+                  <div className="grid gap-6">
+                    {reportTitle && (
+                      <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium text-primary">
+                        <a href={`/dashboard${reportBase}`} className="inline-flex items-center gap-2 hover:underline">
+                          <ArrowLeft className="size-4" aria-hidden="true" /> Back to report
+                        </a>
+                        <a href={`/dashboard${base}&test=${encodeURIComponent(selectedTest.name)}`} className="hover:underline">
+                          View full test history
+                        </a>
+                      </div>
+                    )}
+                    <TestScreen test={selectedTest} base={base} report={!!reportTitle} />
+                    <AskPrompt />
+                  </div>
+                ) : reportTitle ? (
+                  <ReportResults
+                    key={reportBase}
+                    tests={tests}
+                    base={reportBase}
+                    ask={<AskPrompt />}
+                  />
+                ) : (
+                  <ResultsScreen
+                    key={target}
+                    analysis={analysis}
+                    tests={tests}
+                    base={base}
+                    ask={<AskPrompt />}
+                  />
+                )}
+                <Disclaimer />
+              </div>
+            )}
+          </AskProvider>
         ) : (
           <HomeScreen name={userName} summary={summary} history={history} reload={() => void reload()} run={run} />
         )}
