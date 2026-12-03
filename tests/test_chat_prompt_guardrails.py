@@ -166,3 +166,26 @@ def test_counts_spelled_with_spaces_or_in_thousands_are_found():
     prompt = "Platelet Count 248000 /uL; 261000 /uL (range 150 - 410 10^3/uL)."
     answer = "Platelets went from 248 000 to 261\u202f000 /µL, inside 150-410 k. That is up 13 000."
     assert chat.unverified_numbers(answer, prompt) == ["13000"]
+
+
+def test_a_difference_the_assistant_worked_out_is_labelled_as_arithmetic(monkeypatch):
+    """A live answer said platelets fell by 129 (261 - 132 thousand) and was told it might be a mistake."""
+    monkeypatch.setattr(chat, "ask_model", lambda prompt, key: "Platelets fell from 2,61,000 to 1,32,000, a drop of 1,29,000.")
+    records = [
+        {"Test_Name": "Platelet Count", "Result": "261000", "Unit": "/uL", "Test_Date": "20-08-2025", "Status": "Normal"},
+        {"Test_Name": "Platelet Count", "Result": "132000", "Unit": "/uL", "Test_Date": "01-11-2025", "Status": "Low"},
+    ]
+    answer = chat.answer_question(records, "What changed?", [], "k")
+    assert "Worked out by the assistant from your results: 129000" in answer
+    assert "Not found in your results" not in answer
+
+
+def test_an_invented_number_is_still_flagged_next_to_a_worked_out_one(monkeypatch):
+    monkeypatch.setattr(chat, "ask_model", lambda prompt, key: "LDL fell from 162 to 118, by 44. A target is 70.")
+    records = [
+        {"Test_Name": "LDL", "Result": "162", "Unit": "mg/dL", "Test_Date": "15-03-2026", "Status": "High"},
+        {"Test_Name": "LDL", "Result": "118", "Unit": "mg/dL", "Test_Date": "20-10-2026", "Status": "High"},
+    ]
+    answer = chat.answer_question(records, "LDL?", [], "k")
+    assert "Worked out by the assistant from your results: 44" in answer
+    assert "Not found in your results: 70" in answer
