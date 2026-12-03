@@ -205,23 +205,23 @@ def _take_backfill_lock(db: Session, wait: bool) -> bool:
 
 
 def backfill_findings(db: Session, *, rebuild_all: bool = False, wait: bool = False) -> tuple[int, int]:
-    """Give reports their findings rows in one transaction. Returns (reports, findings).
+    """Rebuild findings rows in one transaction. Returns (reports, findings).
 
-    By default only reports with no findings yet are touched, so it is cheap to run at every start.
-    rebuild_all re-normalises every report, for after a normaliser change.
+    By default only reports with no findings yet, or normalised by an older normaliser, are
+    touched, so it is cheap to run at every start and a normaliser change reaches stored
+    reports on the next deploy. rebuild_all re-normalises every report.
     """
     if not _take_backfill_lock(db, wait):
         return 0, 0
     query = db.query(Report, Study.profile_id).join(Study, Study.id == Report.study_id)
     if not rebuild_all:
-        query = query.filter(~exists().where(ReportFinding.report_id == Report.id))
+        query = query.filter(
+            ~exists().where(ReportFinding.report_id == Report.id)
+            | Report.normalization_version.is_distinct_from(NORMALIZATION_VERSION)
+        )
     reports = findings = 0
     for report, profile_id in query.all():
-        if rebuild_all:
-            rows = rebuild_report(db, report, profile_id)
-        else:
-            rows = findings_from_records(profile_id, _stored_rows(report), report.file_name)
-            replace_findings(db, report.id, rows)
+        rows = rebuild_report(db, report, profile_id)
         reports += 1
         findings += len(rows)
     db.commit()
@@ -229,7 +229,7 @@ def backfill_findings(db: Session, *, rebuild_all: bool = False, wait: bool = Fa
 
 
 def start_backfill_in_background() -> None:
-    """Reports saved before report_findings existed get their rows once, without delaying startup."""
+    """Missing or outdated findings are rebuilt once, without delaying startup."""
 
     def _run() -> None:
         try:
