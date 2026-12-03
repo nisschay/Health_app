@@ -37,16 +37,16 @@ export default function TrendChart({ test }: { test: TestSummary }) {
   return (
     <>
       <div
-        className="trend-chart"
+        className="h-72 w-full"
         role="img"
-        aria-label={`${test.name} over time. Every reading is listed in the table below.`}
+        aria-label={`${test.name} over time. Every reading is listed below the chart.`}
       >
-        <ResponsiveContainer width="100%" height="100%">
+        <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 640, height: 288 }}>
           <ComposedChart
             data={readings}
             margin={{ top: 20, right: 20, bottom: 15, left: 0 }}
           >
-            <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
+            <CartesianGrid vertical={false} stroke="var(--border)" />
             <XAxis
               dataKey="time"
               type="number"
@@ -55,14 +55,14 @@ export default function TrendChart({ test }: { test: TestSummary }) {
               tickFormatter={(v) =>
                 formatDate(new Date(v).toISOString(), { year: false })
               }
-              stroke="var(--ink-3)"
+              stroke="var(--muted-foreground)" fontSize={12}
             />
-            <YAxis domain={domain} ticks={ticks} width={58} stroke="var(--ink-3)" tickFormatter={(v: number) => formatAmount(v)} />
+            <YAxis domain={domain} ticks={ticks} width={58} stroke="var(--muted-foreground)" fontSize={12} tickFormatter={(v: number) => formatAmount(v)} />
             {(low !== null || high !== null) && (
               <ReferenceArea
                 y1={low ?? domain[0]}
                 y2={high ?? domain[1]}
-                fill="var(--chart-band)"
+                fill="rgb(16 185 129 / 0.12)"
                 fillOpacity={1}
               />
             )}
@@ -72,7 +72,7 @@ export default function TrendChart({ test }: { test: TestSummary }) {
                   <ReferenceLine
                     key={i}
                     y={n}
-                    stroke="var(--chart-band-edge)"
+                    stroke="rgb(16 185 129 / 0.5)" strokeDasharray="4 4"
                   />
                 ),
             )}
@@ -80,7 +80,7 @@ export default function TrendChart({ test }: { test: TestSummary }) {
               content={({ active, payload }) => {
                 const r = payload?.[0]?.payload;
                 return active && r ? (
-                  <div className="card card-pad">
+                  <div className="rounded-md border bg-popover px-3 py-2 text-sm shadow-md">
                     <p>{formatDate(r.date)}</p>
                     <p>
                       {r.valueText} {r.unit} ·{" "}
@@ -94,41 +94,22 @@ export default function TrendChart({ test }: { test: TestSummary }) {
             <Line
               type="linear"
               dataKey="value"
-              stroke="var(--chart-line)"
+              stroke="var(--muted-foreground)"
               strokeWidth={2}
               isAnimationActive={false}
               connectNulls={false}
               dot={({ cx = 0, cy = 0, payload }) => {
-                const color = `var(--${["none", "detected"].includes(payload.status) ? "high" : payload.status}-solid)`;
+                const color = payload.status === "critical" ? "#ef4444" : payload.status === "normal" ? "#10b981" : "#f59e0b";
                 const props = {
                   fill:
-                    payload.status === "borderline" ? "var(--surface)" : color,
-                  stroke: "var(--surface)",
+                    payload.status === "borderline" ? "var(--background)" : color,
+                  stroke: "var(--background)",
                   strokeWidth: 2,
                 };
                 return (
                   <g
                     key={payload.time}
-                    tabIndex={0}
-                    onKeyDown={(event) => {
-                      if (!["ArrowLeft", "ArrowRight"].includes(event.key))
-                        return;
-                      event.preventDefault();
-                      const points = Array.from(
-                        event.currentTarget
-                          .closest("svg")
-                          ?.querySelectorAll<SVGElement>('g[tabindex="0"]') ??
-                          [],
-                      );
-                      const index = points.indexOf(event.currentTarget);
-                      points[
-                        (index +
-                          (event.key === "ArrowRight" ? 1 : -1) +
-                          points.length) %
-                          points.length
-                      ]?.focus();
-                    }}
-                    aria-label={`${formatDate(payload.date)}, ${payload.valueText} ${payload.unit}, ${payload.status}`}
+                    aria-hidden="true"
                   >
                     <title>
                       {formatDate(payload.date)}: {payload.valueText}{" "}
@@ -158,7 +139,7 @@ export default function TrendChart({ test }: { test: TestSummary }) {
           </ComposedChart>
         </ResponsiveContainer>
       </div>
-      <p className="small muted">
+      <p className="text-xs text-muted-foreground">
         {test.readings.some((r) => r.rangeText !== test.latest.rangeText) &&
           "The lab’s range changed between reports. The band shows the latest."}{" "}
         {test.readings.some((r) => r.unit !== test.latest.unit) &&

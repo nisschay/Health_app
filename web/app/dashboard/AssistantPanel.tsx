@@ -3,19 +3,36 @@ import { useState, useRef, useEffect } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { sendChatMessage, type ChatTurn } from "@/lib/api";
-import {
-  chatTarget,
-  createChatMessageId,
-  splitAssistantResponseForSources,
-} from "./helpers";
-import { MessageCircle, Send, X, TriangleAlert } from "lucide-react";
+import { displayTestName } from "@/lib/format";
+import { chatTarget, createChatMessageId, splitAssistantResponseForSources } from "./helpers";
+import { Loader2, MessageCircle, RotateCcw, Send, TriangleAlert } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "cn";
+
+/** "Ask about these results": a prompt on the page that opens a chat panel from the side. */
+/** Markdown styling for answers: clear headings and lists, tables that scroll sideways instead of squashing. */
+const answerComponents = {
+  table: (props: React.ComponentProps<"table">) => (
+    <div className="my-2 max-w-full overflow-x-auto rounded-md border">
+      <table className="w-max min-w-full text-left text-xs [overflow-wrap:normal]" {...props} />
+    </div>
+  ),
+  th: (props: React.ComponentProps<"th">) => <th className="max-w-48 min-w-24 border-b bg-muted px-2 py-1.5 align-bottom font-medium" {...props} />,
+  td: (props: React.ComponentProps<"td">) => <td className="max-w-48 min-w-24 border-b px-2 py-1.5 align-top" {...props} />,
+};
+
 export default function AssistantPanel({
   person,
+  scope,
   target,
   test,
   run,
 }: {
   person: string;
+  scope: string;
   target: string;
   test?: string;
   run: <T>(f: () => Promise<T>) => Promise<T>;
@@ -27,48 +44,35 @@ export default function AssistantPanel({
   const [open, setOpen] = useState(false);
   const session = useRef(createChatMessageId("session"));
   const lock = useRef(false);
+  const lastAnswer = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
+  const first = person.split(" ")[0];
+  const testName = test && displayTestName(test);
+  const suggestions = [
+    testName ? `What changed in ${testName}?` : "Which results need attention?",
+    "What changed since the last report?",
+    "What should I ask the doctor?",
+  ];
+  // A new answer opens at its first line, not its last; while waiting, keep the "reading" line in view.
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "nearest" });
+    if (busy) end.current?.scrollIntoView({ block: "nearest" });
+    else lastAnswer.current?.scrollIntoView({ block: "start" });
   }, [history, busy]);
-  useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
-    if (open) {
-      dialog.current?.showModal();
-      document.body.style.overflow = "hidden";
-    } else dialog.current?.close();
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [open]);
   async function send(q: string) {
     const to = chatTarget(target);
     if (!q.trim() || !to || lock.current) return;
     lock.current = true;
+    setOpen(true);
     setBusy(true);
     setError("");
     setQuestion("");
     const previous = history;
     setHistory([...previous, { role: "user", content: q }]);
     try {
-      const r = await run(() =>
-        sendChatMessage({
-          ...to,
-          question: q,
-          history: previous,
-          sessionId: session.current,
-        }),
-      );
-      setHistory([
-        ...previous,
-        { role: "user", content: q },
-        { role: "assistant", content: r.answer },
-      ]);
+      const r = await run(() => sendChatMessage({ ...to, question: q, history: previous, sessionId: session.current }));
+      setHistory([...previous, { role: "user", content: q }, { role: "assistant", content: r.answer }]);
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "Could not answer. Please try again.",
-      );
+      setError(e instanceof Error ? e.message : "Could not answer. Please try again.");
       setQuestion(q);
       setHistory(previous);
     } finally {
@@ -76,157 +80,140 @@ export default function AssistantPanel({
       lock.current = false;
     }
   }
-  const panel = (
-    <div className="card assistant">
-      <div className="assistant-head">
-        <MessageCircle size={22} />
-        <div className="grow">
-          <h2 className="h3">
-            Ask about {person.split(" ")[0]}&apos;s results
-          </h2>
-          <p className="assistant-note">
-            Answers use only these reports and can be wrong. Not medical advice.
-          </p>
-        </div>
-        {open && (
-          <button
-            className="icon-btn"
-            aria-label="Close assistant"
-            onClick={() => setOpen(false)}
-          >
-            <X />
-          </button>
-        )}
-      </div>
-      <div className="assistant-log" role="log" aria-live="polite">
-        {!history.length && (
-          <div className="suggest">
-            {[
-              test
-                ? `What changed in ${test}?`
-                : "Which results need attention?",
-              "What changed since the last report?",
-              "What should I ask the doctor?",
-            ].map((q) => (
-              <button key={q} disabled={busy} onClick={() => void send(q)}>
+  return (
+    <Sheet open={open} onOpenChange={setOpen}>
+      <Card>
+        <CardContent className="grid gap-3">
+          <SheetTrigger asChild>
+            <button className="flex h-11 items-center gap-2 rounded-md border border-input bg-muted/40 px-3 text-left text-sm text-muted-foreground transition-colors hover:bg-muted">
+              <MessageCircle className="size-4" aria-hidden="true" />
+              {testName ? `Ask about ${testName}` : `Ask about ${first}'s results`}
+            </button>
+          </SheetTrigger>
+          <div className="hidden flex-wrap gap-2 sm:flex">
+            {suggestions.map((q) => (
+              <Button key={q} variant="outline" size="sm" className="rounded-full" disabled={busy} onClick={() => void send(q)}>
                 {q}
-              </button>
+              </Button>
             ))}
           </div>
-        )}
-        {history.map((m, i) => {
-          const match =
-            m.role === "assistant"
-              ? /\n*_*Not found in your results:([\s\S]*)/i.exec(m.content)
-              : null;
-          const parsed = splitAssistantResponseForSources(
-            match ? m.content.slice(0, match.index) : m.content,
-          );
-          return (
-            <div
-              key={i}
-              className={`msg ${m.role === "user" ? "msg-user" : "msg-bot"}`}
-            >
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                {parsed.body}
-              </ReactMarkdown>
-              {parsed.sources && (
-                <div className="msg-sources">
-                  <ReactMarkdown>{parsed.sources}</ReactMarkdown>
+        </CardContent>
+      </Card>
+        <SheetContent className="flex h-dvh w-full flex-col gap-0 sm:max-w-lg">
+          <SheetHeader className="border-b">
+            <SheetTitle>{testName ? `Ask about ${testName}` : `Ask about ${first}'s results`}</SheetTitle>
+            <SheetDescription>
+              Uses {first}&apos;s reports in {scope}. Answers can be wrong and are not medical advice.
+            </SheetDescription>
+          </SheetHeader>
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4" role="log" aria-live="polite">
+            {!history.length && (
+              <div className="grid gap-2">
+                {suggestions.map((q) => (
+                  <Button key={q} variant="outline" className="h-auto justify-start py-2 text-left whitespace-normal" disabled={busy} onClick={() => void send(q)}>
+                    {q}
+                  </Button>
+                ))}
+              </div>
+            )}
+            {history.map((m, i) => {
+              const match = m.role === "assistant" ? /\n*_*Not found in your results:([\s\S]*)/i.exec(m.content) : null;
+              const parsed = splitAssistantResponseForSources(match ? m.content.slice(0, match.index) : m.content);
+              return (
+                <div
+                  key={i}
+                  ref={m.role === "assistant" && i === history.length - 1 ? lastAnswer : undefined}
+                  className={cn(
+                    "scroll-mt-4 text-sm [overflow-wrap:anywhere]",
+                    m.role === "user"
+                      ? "ml-auto max-w-[85%] rounded-lg bg-primary px-3 py-2 whitespace-pre-wrap text-primary-foreground"
+                      : "rounded-lg border bg-card p-3 leading-relaxed [&_h1]:mt-3 [&_h1]:font-semibold [&_h2]:mt-3 [&_h2]:font-semibold [&_h3]:mt-3 [&_h3]:font-semibold [&_li]:mt-1 [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:mt-2 [&_p:first-child]:mt-0 [&_strong]:font-semibold [&_ul]:ml-5 [&_ul]:list-disc",
+                  )}
+                >
+                  {m.role === "user" ? (
+                    m.content
+                  ) : (
+                    <ReactMarkdown remarkPlugins={[remarkGfm]} components={answerComponents}>
+                      {parsed.body}
+                    </ReactMarkdown>
+                  )}
+                  {parsed.sources && (
+                    <div className="mt-2 border-t pt-2 text-xs text-muted-foreground">
+                      <ReactMarkdown>{parsed.sources}</ReactMarkdown>
+                    </div>
+                  )}
+                  {match && (
+                    <div className="mt-2 flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-2 text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                      <TriangleAlert className="size-4 shrink-0" />
+                      <div>
+                        <strong>Check these numbers</strong>
+                        <p>{match[1]?.replace(/_$/, "").trim()}</p>
+                      </div>
+                    </div>
+                  )}
                 </div>
-              )}
-              {match && (
-                <div className="msg-check">
-                  <TriangleAlert size={18} />
-                  <div>
-                    <strong>Check these numbers</strong>
-                    <p>{match[1]?.replace(/_$/, "").trim()}</p>
-                  </div>
-                </div>
-              )}
-            </div>
-          );
-        })}
-        {busy && <p role="status">Reading your question...</p>}
-        {error && (
-          <div className="msg-error" role="alert">
-            {error}
-            <button
-              className="btn btn-quiet"
-              onClick={() => void send(question)}
-            >
-              Try again
-            </button>
+              );
+            })}
+            {busy && (
+              <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="size-4 animate-spin" /> Reading your question...
+              </p>
+            )}
+            {error && (
+              <div role="alert" className="flex items-center justify-between gap-2 rounded-md border border-destructive/30 p-3 text-sm text-destructive">
+                {error}
+                <Button variant="ghost" size="sm" onClick={() => void send(question)}>
+                  Try again
+                </Button>
+              </div>
+            )}
+            <div ref={end} />
           </div>
-        )}
-        <div ref={end} />
-      </div>
-      <form
-        className="assistant-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void send(question);
-        }}
-      >
-        <label
-          className="sr-only"
-          htmlFor={open ? "mobile-question" : "question"}
-        >
-          Your question
-        </label>
-        <textarea
-          id={open ? "mobile-question" : "question"}
-          className="textarea"
-          rows={2}
-          placeholder="Type your question"
-          value={question}
-          onChange={(e) => {
-            setQuestion(e.target.value);
-            e.target.style.height = "auto";
-            e.target.style.height = `${Math.min(128, e.target.scrollHeight)}px`;
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
+          <form
+            className="grid gap-2 border-t p-4"
+            onSubmit={(e) => {
               e.preventDefault();
               void send(question);
-            }
-          }}
-        />
-        <button
-          className="btn btn-primary"
-          aria-label="Send"
-          disabled={busy || !question.trim()}
-        >
-          <Send size={20} />
-        </button>
-      </form>
-      <button
-        className="btn btn-quiet"
-        disabled={busy}
-        onClick={() => {
-          setHistory([]);
-          setError("");
-          session.current = createChatMessageId("session");
-        }}
-      >
-        Clear conversation
-      </button>
-    </div>
-  );
-  return (
-    <>
-      <aside className="rail">{!open && panel}</aside>
-      <button className="btn btn-primary ask-fab" onClick={() => setOpen(true)}>
-        <MessageCircle size={20} />
-        {test ? `Ask about ${test}` : "Ask about these results"}
-      </button>
-      <dialog
-        className="assistant-dialog"
-        ref={dialog}
-        onCancel={() => setOpen(false)}
-      >
-        {open && panel}
-      </dialog>
-    </>
+            }}
+          >
+            <div className="flex items-end gap-2">
+              <Textarea
+                aria-label="Your question"
+                rows={2}
+                className="max-h-32 min-h-10 resize-none"
+                placeholder="Type your question"
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    void send(question);
+                  }
+                }}
+              />
+              <Button size="icon" aria-label="Send" disabled={busy || !question.trim()}>
+                <Send />
+              </Button>
+            </div>
+            {history.length > 0 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="justify-self-start text-muted-foreground"
+                disabled={busy}
+                onClick={() => {
+                  setHistory([]);
+                  setError("");
+                  setQuestion("");
+                  session.current = createChatMessageId("session");
+                }}
+              >
+                <RotateCcw /> Start a new chat
+              </Button>
+            )}
+          </form>
+        </SheetContent>
+    </Sheet>
   );
 }

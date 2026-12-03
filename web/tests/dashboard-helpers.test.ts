@@ -16,6 +16,15 @@ describe("chatTarget", () => {
 });
 
 describe("splitAssistantResponseForSources", () => {
+  it("also finds a Sources heading without a colon", () => {
+    expect(splitAssistantResponseForSources("Body.\n\n**Sources**\n- Lab report").sources).toBe("**Sources**\n- Lab report");
+    expect(splitAssistantResponseForSources("Body.\n\n## Sources\n- Lab report").body).toBe("Body.");
+  });
+
+  it("leaves a sentence that starts with the word alone", () => {
+    expect(splitAssistantResponseForSources("Sources of iron include lentils.").sources).toBeNull();
+  });
+
   it("separates the cited sources from the answer", () => {
     const { body, sources } = splitAssistantResponseForSources("Your HbA1c is 6.1%.\n\n**Sources:** [ADA](https://example.org)");
     expect(body).toBe("Your HbA1c is 6.1%.");

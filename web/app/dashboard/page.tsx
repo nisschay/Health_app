@@ -504,6 +504,7 @@ export default function DashboardPage() {
                   <AssistantPanel
                     key={target + selectedTest.name}
                     person={person}
+                    scope={studyTitle}
                     target={target}
                     test={selectedTest.name}
                     run={run}
@@ -516,7 +517,7 @@ export default function DashboardPage() {
                   analysis={analysis}
                   tests={tests}
                   base={base}
-                  ask={<AssistantPanel key={target} person={person} target={target} run={run} />}
+                  ask={<AssistantPanel key={target} person={person} scope={studyTitle} target={target} run={run} />}
                 />
               )}
               <Disclaimer />
