@@ -54,13 +54,13 @@ _FREE_CHAIN = ",".join([
 ])
 # Ask goes to the fastest model with room left. Groq counts tokens per model, so its three models are three separate
 # minutes of 8,000 tokens, and the 120b that reading reports leans on comes last of them. A question too big for
-# Groq's minute goes to OpenRouter's free models (a large window, 50 requests a day per account), then to Gemini.
-# OpenRouter picks were timed on the largest real study (Dec 2026): ERNIE answered correctly in 8s; Nemotron
-# Lightning was as fast but misread a Vitamin D range, so it is left out.
+# Groq's minute goes to ERNIE on OpenRouter (a large window, 50 free requests a day per account), then to Gemma and
+# Gemini on Google's free tier. Picks were timed on the largest real study (Dec 2026): ERNIE answered correctly in 8s;
+# Nemotron Lightning was as fast but misread a Vitamin D range, so it is left out. Gemma is asked through Google, not
+# OpenRouter, whose free Gemma was refused upstream on every try.
 _CHAT_CHAIN = ",".join([
     "groq:openai/gpt-oss-20b", "groq:qwen/qwen3.8-27b", "groq:openai/gpt-oss-120b",
-    "openrouter:baidu/ernie-5.5-flash-preview:free", "openrouter:google/gemma-4-31b-it:free",
-    "openrouter:google/gemma-4-26b-a4b-it:free",
+    "openrouter:baidu/ernie-5.5-flash-preview:free", "gemma-4-31b-it", "gemma-4-26b-a4b-it",
     "gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-2.5-flash",
     "gemini-3.5-flash-lite", "gemini-3.1-flash-lite",
 ])
@@ -301,6 +301,9 @@ def _call_model(api_key: str, model: str, prompt: str, config: dict[str, Any], t
         return _call_openai_compatible(provider, name, prompt, config, timeout_seconds)
     # Gemini counts its thinking against the answer cap, so a cap sized for other hosts could cut its answer off.
     config = {k: v for k, v in config.items() if k != "max_output_tokens"}
+    if name.startswith("gemma-"):
+        # Gemma on the Gemini API refuses any thinking setting ("Thinking level is not supported for this model").
+        config = {k: v for k, v in config.items() if k != "thinking_config"}
     level = (config.get("thinking_config") or {}).get("thinking_level")
     if level and name.startswith("gemini-2."):
         # Gemini 2.x takes a token budget instead of a level.

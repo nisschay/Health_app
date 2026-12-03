@@ -339,3 +339,17 @@ def test_openrouters_daily_reset_becomes_the_wait(monkeypatch):
     with pytest.raises(llm.ProviderError) as err:
         llm._call_model(None, "openrouter:m:free", "p", {}, 30)
     assert llm.retry_after_seconds(str(err.value)) == pytest.approx(3600, abs=5)
+
+
+def test_gemma_is_asked_without_a_thinking_setting(monkeypatch):
+    """Gemma on the Gemini API refused Ask's config: 'Thinking level is not supported for this model'."""
+    seen = {}
+
+    class Models:
+        def generate_content(self, model, contents, config):
+            seen["thinking"] = config.thinking_config
+            return type("R", (), {"text": "ok"})()
+
+    monkeypatch.setattr(llm, "_client", lambda key: type("C", (), {"models": Models()})())
+    assert llm._call_model("k", "gemma-4-26b-a4b-it", "p", {"thinking_config": {"thinking_level": "low"}}, 30) == "ok"
+    assert seen["thinking"] is None
