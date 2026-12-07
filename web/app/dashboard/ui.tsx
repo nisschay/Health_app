@@ -13,16 +13,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "cn";
 import { formatDate } from "@/lib/format";
+import { statusLabel } from "@/lib/resultPresentation";
 
-export const statusLabels = {
-  critical: "Critical",
-  high: "Above range",
-  low: "Below range",
-  normal: "In range",
-  borderline: "Borderline",
-  detected: "Detected",
-  none: "No range",
-};
 const statusIcons = {
   critical: OctagonAlert,
   high: ArrowUp,
@@ -54,14 +46,6 @@ const toneBadge = {
   ok: "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300",
   none: "text-muted-foreground",
 };
-
-/** The chip's words. A text result such as "Present ++" is "Detected", not "Above range". */
-function statusLabel(status: StatusKind, opts: { negative?: boolean; valueText?: string; numeric?: boolean } = {}) {
-  if (opts.negative) return "As expected";
-  if (opts.numeric === false && ["high", "low", "detected", "borderline"].includes(status))
-    return /present|positive|detected|reactive|\+/i.test(opts.valueText ?? "") ? "Detected" : "Not as expected";
-  return statusLabels[status];
-}
 
 export function StatusChip({
   status,

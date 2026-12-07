@@ -1,11 +1,11 @@
 import dynamic from "next/dynamic";
 import { FileText } from "lucide-react";
-import { statusBasis, type Reading, type TestSummary } from "@/lib/results";
+import { comparablePrevious, statusBasis, type Reading, type TestSummary } from "@/lib/results";
 import { formatDate, formatAmount } from "@/lib/format";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusChip, verdictLabels } from "./ui";
-import { RangeViz, comparablePrevious } from "./ResultRow";
+import { RangeViz } from "./ResultRow";
 
 const TrendChart = dynamic(() => import("./TrendChart"), {
   ssr: false,

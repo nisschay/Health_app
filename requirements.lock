@@ -210,5 +210,3 @@ uvicorn==0.53.0
     # via -r requirements.txt
 websockets==17.4
     # via google-genai
-xlsxwriter==3.2.9
-    # via -r requirements.txt

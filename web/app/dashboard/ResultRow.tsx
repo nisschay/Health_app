@@ -1,4 +1,4 @@
-import type { TestSummary } from "@/lib/results";
+import { comparablePrevious, type TestSummary } from "@/lib/results";
 import { displayTestName, formatDate } from "@/lib/format";
 import { ChevronRight } from "lucide-react";
 import { cn } from "cn";
@@ -65,14 +65,6 @@ export function RangeViz({ t }: { t: TestSummary }) {
       <span className="text-xs text-muted-foreground">{caption}</span>
     </span>
   );
-}
-
-/** The previous reading, only when it can honestly be compared with the latest (same kind of value, same unit). */
-export function comparablePrevious(t: TestSummary, includeOlder = false) {
-  const compatible = (reading: TestSummary["latest"]) =>
-    t.latest.value === null ? reading.value === null : reading.value !== null && reading.unit === t.latest.unit;
-  if (t.previous && compatible(t.previous)) return t.previous;
-  return includeOlder ? (t.readings.slice(0, -2).reverse().find(compatible) ?? null) : null;
 }
 
 export default function ResultRow({
