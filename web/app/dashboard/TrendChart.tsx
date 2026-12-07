@@ -12,7 +12,7 @@ import {
 } from "recharts";
 import type { TestSummary } from "@/lib/results";
 import { formatAmount, formatDate } from "@/lib/format";
-import { statusLabels } from "./ui";
+import { statusLabels } from "@/lib/resultPresentation";
 export default function TrendChart({ test }: { test: TestSummary }) {
   const readings = test.readings.filter(
     (r) =>

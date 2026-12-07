@@ -1,11 +1,10 @@
 "use client";
 import { useState } from "react";
 import { ChevronRight, Search } from "lucide-react";
-import { orderForAttention, type TestSummary } from "@/lib/results";
+import { comparablePrevious, orderForAttention, type TestSummary } from "@/lib/results";
 import { displayTestName, formatDate } from "@/lib/format";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { comparablePrevious } from "./ResultRow";
 import StudySummary from "./StudySummary";
 import { SectionHead, StatusChip } from "./ui";
 

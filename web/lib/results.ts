@@ -178,6 +178,14 @@ export function summariseTests(records: MedicalRecord[]) {
 }
 export type TestSummary = ReturnType<typeof summariseTests>[number];
 
+/** The previous reading, only when it can honestly be compared with the latest (same kind of value, same unit). */
+export function comparablePrevious(t: TestSummary, includeOlder = false) {
+  const compatible = (reading: TestSummary["latest"]) =>
+    t.latest.value === null ? reading.value === null : reading.value !== null && reading.unit === t.latest.unit;
+  if (t.previous && compatible(t.previous)) return t.previous;
+  return includeOlder ? (t.readings.slice(0, -2).reverse().find(compatible) ?? null) : null;
+}
+
 export function summariseReportTests(records: MedicalRecord[], reportRecords: MedicalRecord[]) {
   const report = summariseTests(reportRecords);
   const datesByTest = new Map(report.map((test) => [test.name, test.latest.time]));

@@ -8,7 +8,6 @@ import {
   fetchReportHistory,
   fetchStudyCombinedReport,
   fetchReportById,
-  exportExcel,
   type DashboardSummary,
   type AnalysisHistoryItem,
   type AnalysisResponse,
@@ -271,12 +270,16 @@ export default function DashboardPage() {
     setExporting(true);
     setExportError("");
     try {
+      // Both files cover every report in the study, read the same way as the app.
+      const input = {
+        person: personGroup?.full_name || analysis.patient_info.name || "Lab results",
+        title: studyTitle,
+        tests: allTests,
+      };
       const blob =
         kind === "excel"
-          ? await run(() =>
-              exportExcel(analysis.records, analysis.patient_info),
-            )
-          : (await import("@/lib/pdf")).generateClinicalPdfReport(analysis);
+          ? await (await import("@/lib/excel")).generateExcelReport(input)
+          : (await import("@/lib/pdf")).generateClinicalPdfReport(input);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;

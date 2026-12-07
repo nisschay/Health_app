@@ -86,11 +86,6 @@ class ChatResponse(BaseModel):
     answer: str
 
 
-class ExportPdfRequest(BaseModel):
-    patient_info: PatientInfo
-    records: list[MedicalRecord]
-
-
 # ── History / persistence schemas ─────────────────────────────────────────────
 
 class AnalysisHistoryItem(BaseModel):

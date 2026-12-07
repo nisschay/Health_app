@@ -8,7 +8,7 @@ from uuid import UUID
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response, StreamingResponse
+from fastapi.responses import JSONResponse, Response
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -57,7 +57,6 @@ from .schemas import (
     DashboardProfileGroup,
     DashboardStudyItem,
     DashboardSummaryResponse,
-    ExportPdfRequest,
     JobResponse,
     PatientInfo,
     ProfileResponse,
@@ -647,35 +646,3 @@ def chat_about_report(
     except Exception as exc:
         raise internal_error(exc, "Chat") from exc
     return ChatResponse(answer=answer)
-
-
-@app.post(f"{settings.api_prefix}/reports/export/pdf")
-def export_pdf(
-    payload: ExportPdfRequest,
-    user: RequestUser = Depends(get_request_user),
-) -> StreamingResponse:
-    pdf_bytes = service.export_pdf_report(
-        records=[record.model_dump() for record in payload.records],
-        patient_info=payload.patient_info.model_dump(),
-    )
-    return StreamingResponse(
-        iter([pdf_bytes]),
-        media_type="application/pdf",
-        headers={"Content-Disposition": 'attachment; filename="medical-health-report.pdf"'},
-    )
-
-
-@app.post(f"{settings.api_prefix}/reports/export/excel")
-def export_excel(
-    payload: ExportPdfRequest,
-    user: RequestUser = Depends(get_request_user),
-) -> StreamingResponse:
-    excel_bytes = service.export_excel_report(
-        records=[record.model_dump() for record in payload.records],
-        patient_info=payload.patient_info.model_dump(),
-    )
-    return StreamingResponse(
-        iter([excel_bytes]),
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": 'attachment; filename="medical-health-report.xlsx"'},
-    )
