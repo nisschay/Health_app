@@ -1,0 +1,88 @@
+import type { MedicalRecord } from "../../lib/api";
+
+/** A made-up study shaped like a real one: several reports over months, a critical value, text results, a count. */
+type Row = [category: string, name: string, unit: string, range: string, readings: [date: string, value: string, status: string][]];
+
+const AUG = "20-08-2025",
+  OCT5 = "05-10-2025",
+  OCT12 = "12-10-2025",
+  NOV1 = "01-11-2025",
+  NOV2 = "02-11-2025",
+  DEC = "28-12-2025";
+
+const rows: Row[] = [
+  ["Kidney Function", "Potassium (K)", "mmol/L", "3.5 - 5.1", [[AUG, "4.6", "Normal"], [NOV2, "6.8", "Critical"]]],
+  ["Diabetes & Glucose", "Random Blood Glucose", "mg/dL", "< 200", [[NOV2, "420", "High"]]],
+  ["Kidney Function", "Sodium (Na)", "mmol/L", "136 - 146", [[AUG, "139", "Normal"], [NOV2, "124", "Low"]]],
+  ["Haematology", "Total WBC Count", "/µL", "4000 - 11000", [[AUG, "8200", "Normal"], [NOV1, "11800", "High"]]],
+  ["Haematology", "Red Blood Cell Count (RBC)", "x10^6/µL", "4.5 - 5.5", [[AUG, "4.38", "Low"], [NOV1, "4.21", "Low"]]],
+  ["Haematology", "Platelet Count", "/µL", "150000 - 450000", [[AUG, "210000", "Normal"], [NOV1, "132000", "Low"]]],
+  ["Diabetes & Glucose", "Estimated Average Glucose (eAG)", "mg/dL", "90 - 120", [[AUG, "140", "High"], [OCT5, "128", "High"]]],
+  ["Diabetes & Glucose", "Fasting Blood Glucose", "mg/dL", "70 - 100", [[AUG, "128", "High"], [OCT12, "142", "High"]]],
+  ["Diabetes & Glucose", "HbA1c", "%", "4.0 - 5.6", [[AUG, "6.5", "High"], [OCT5, "6.1", "High"]]],
+  ["Cardiac Markers", "Troponin I", "ng/mL", "< 0.04", [[NOV2, "0.92", "High"]]],
+  ["Inflammation", "ESR", "mm/1st hr", "0 - 15", [[AUG, "12", "Normal"], [NOV1, "28", "High"]]],
+  ["Liver Function", "SGPT/ALT", "U/L", "< 45", [[AUG, "78", "High"]]],
+  ["Urinalysis", "Pus Cells (Urine)", "/hpf", "0 - 5", [[OCT5, "8-10", "High"]]],
+  ["Liver Function", "SGOT/AST", "U/L", "< 35", [[AUG, "52", "High"]]],
+  ["Kidney Function", "eGFR", "mL/min/1.73m2", "> 90", [[AUG, "64", "Low"]]],
+  ["Diabetes & Glucose", "Post-Prandial Blood Glucose", "mg/dL", "< 140", [[AUG, "182", "High"], [OCT5, "168", "High"]]],
+  ["Kidney Function", "Uric Acid", "mg/dL", "3.5 - 7.2", [[AUG, "7.9", "High"]]],
+  ["Lipid Profile", "LDL Cholesterol", "mg/dL", "< 100", [[AUG, "142", "High"], [DEC, "104", "High"]]],
+  ["Haematology", "Lymphocytes %", "%", "20 - 40", [[AUG, "24", "Normal"], [NOV1, "19", "Low"]]],
+  ["Vitamins & Minerals", "Vitamin D 25-OH", "ng/mL", "30 - 100", [[AUG, "14", "Low"], [DEC, "29", "Low"]]],
+  ["Lipid Profile", "Total Cholesterol", "mg/dL", "< 200", [[AUG, "232", "High"], [DEC, "188", "Normal"]]],
+  ["Lipid Profile", "Triglycerides", "mg/dL", "< 150", [[AUG, "190", "High"], [DEC, "142", "Normal"]]],
+  ["Lipid Profile", "HDL Cholesterol", "mg/dL", "> 40", [[AUG, "38", "Low"], [DEC, "44", "Normal"]]],
+  ["Lipid Profile", "VLDL Cholesterol", "mg/dL", "< 30", [[AUG, "38", "High"], [DEC, "28", "Normal"]]],
+  ["Haematology", "Haemoglobin (Hb)", "g/dL", "13.0 - 17.0", [[AUG, "13.4", "Normal"], [NOV1, "13.1", "Normal"]]],
+  ["Haematology", "PCV", "%", "40 - 50", [[AUG, "42", "Normal"], [NOV1, "41", "Normal"]]],
+  ["Haematology", "MCV", "fL", "83 - 101", [[AUG, "90", "Normal"], [NOV1, "91", "Normal"]]],
+  ["Haematology", "MCH", "pg", "27 - 32", [[AUG, "29.5", "Normal"], [NOV1, "29.8", "Normal"]]],
+  ["Haematology", "MCHC", "g/dL", "31.5 - 34.5", [[AUG, "32.6", "Normal"], [NOV1, "32.9", "Normal"]]],
+  ["Haematology", "RDW", "%", "11.6 - 14.0", [[AUG, "13.2", "Normal"], [NOV1, "13.5", "Normal"]]],
+  ["Haematology", "Neutrophils %", "%", "40 - 80", [[AUG, "66", "Normal"], [NOV1, "72", "Normal"]]],
+  ["Haematology", "Monocytes %", "%", "2 - 10", [[AUG, "6", "Normal"], [NOV1, "6", "Normal"]]],
+  ["Haematology", "Eosinophils %", "%", "1 - 6", [[AUG, "4", "Normal"], [NOV1, "3", "Normal"]]],
+  ["Kidney Function", "Creatinine", "mg/dL", "0.7 - 1.3", [[AUG, "1.1", "Normal"], [NOV2, "1.2", "Normal"]]],
+  ["Kidney Function", "Urea", "mg/dL", "17 - 43", [[AUG, "32", "Normal"], [NOV2, "38", "Normal"]]],
+  ["Kidney Function", "Chloride", "mmol/L", "98 - 107", [[AUG, "101", "Normal"], [NOV2, "99", "Normal"]]],
+  ["Liver Function", "Total Bilirubin", "mg/dL", "0.3 - 1.2", [[AUG, "0.8", "Normal"]]],
+  ["Liver Function", "Direct Bilirubin", "mg/dL", "< 0.2", [[AUG, "0.18", "Normal"]]],
+  ["Liver Function", "Alkaline Phosphatase", "U/L", "30 - 120", [[AUG, "88", "Normal"]]],
+  ["Liver Function", "Total Protein", "g/dL", "6.6 - 8.3", [[AUG, "7.1", "Normal"]]],
+  ["Liver Function", "Albumin", "g/dL", "3.5 - 5.2", [[AUG, "4.3", "Normal"]]],
+  ["Thyroid Function", "TSH", "µIU/mL", "0.55 - 4.78", [[AUG, "2.4", "Normal"], [DEC, "3.1", "Normal"]]],
+  ["Thyroid Function", "Free T4", "ng/dL", "0.89 - 1.76", [[AUG, "1.2", "Normal"], [DEC, "1.1", "Normal"]]],
+  ["Vitamins & Minerals", "Vitamin B12", "pg/mL", "211 - 911", [[AUG, "320", "Normal"], [DEC, "410", "Normal"]]],
+  ["Vitamins & Minerals", "Calcium", "mg/dL", "8.6 - 10.3", [[AUG, "9.4", "Normal"]]],
+  ["Urinalysis", "Urine Glucose", "", "Nil", [[OCT5, "Nil", "Normal"]]],
+  ["Urinalysis", "Urine Protein", "", "Nil", [[OCT5, "Trace", "Normal"]]],
+  ["Urinalysis", "Specific Gravity", "", "1.005 - 1.030", [[OCT5, "1.020", "Normal"]]],
+  ["Urinalysis", "Urine Colour", "", "", [[OCT5, "Pale yellow", ""]]],
+  ["Urinalysis", "Appearance", "", "", [[OCT5, "Clear", ""]]],
+  ["Lipid Profile", "Non-HDL Cholesterol", "mg/dL", "", [[DEC, "144", ""]]],
+];
+
+const LAB: Record<string, string> = {
+  [AUG]: "City Diagnostics, Pune",
+  [OCT5]: "City Diagnostics, Pune",
+  [OCT12]: "Sunrise Pathology",
+  [NOV1]: "Ruby Hall Clinic Lab",
+  [NOV2]: "Ruby Hall Clinic Lab",
+  [DEC]: "City Diagnostics, Pune",
+};
+
+export const sampleRecords: MedicalRecord[] = rows.flatMap(([category, name, unit, range, readings]) =>
+  readings.map(([date, value, status]) => ({
+    Test_Category: category,
+    Test_Name: name,
+    Result: value,
+    Unit: unit,
+    Reference_Range: range,
+    Status: status,
+    Test_Date: date,
+    Lab_Name: LAB[date],
+    Source_Filename: `report-${date}.pdf`,
+  })),
+);

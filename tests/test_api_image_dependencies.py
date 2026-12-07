@@ -23,18 +23,9 @@ PROBE = textwrap.dedent(
             del sys.modules[name]
 
     import main  # noqa: F401
-    import pandas as pd
-    from backend_api.app.exports import generate_pdf_health_report
     from backend_api.app.values import _canonical_status
 
     assert _canonical_status("Abnormal") == "Flagged"
-
-    df = pd.DataFrame([{{
-        "Test_Name": "Haemoglobin (Hb)", "Test_Category": "Haematology",
-        "Test_Date": "05-03-2024", "Result": "12.4", "Unit": "g/dL",
-        "Reference_Range": "12 - 15", "Status": "Normal",
-    }}])
-    assert len(generate_pdf_health_report(df, {{"name": "T"}}, api_key=None)) > 0
     print("ok")
     """
 )

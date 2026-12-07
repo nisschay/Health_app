@@ -1,8 +1,9 @@
 "use client";
 import { useMemo, useState } from "react";
 import { ClipboardCopy, FileDown } from "lucide-react";
-import { doctorList, orderForAttention, type TestSummary } from "@/lib/results";
-import { displayTestName, formatDate } from "@/lib/format";
+import { doctorList, type TestSummary } from "@/lib/results";
+import { formatDate } from "@/lib/format";
+import { suggestedQuestions } from "@/lib/resultPresentation";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -14,20 +15,6 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-
-/** Starting questions from the flags. The reader edits them; nothing here is advice. */
-function suggestedQuestions(tests: TestSummary[]) {
-  return orderForAttention(tests.filter((t) => t.needsAttention))
-    .slice(0, 5)
-    .map((t) => {
-      const name = displayTestName(t.name);
-      if (t.latest.status === "critical") return `The lab marked ${name} critical. Does it need action now?`;
-      if (t.firstTimeOut) return `${name} is outside the lab's range for the first time. Should it be retested?`;
-      if (t.verdict === "worse") return `${name} moved further from the range. What could cause this?`;
-      if (t.streak >= 3) return `${name} has been outside the range in ${t.streak} reports. Is it being followed up?`;
-      return `${name} is outside the lab's range. Does it matter in this case?`;
-    });
-}
 
 /** A one-page summary to review before sharing: what the lab flagged, with dates, and the questions to ask. */
 export default function DoctorBrief({

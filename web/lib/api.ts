@@ -459,17 +459,6 @@ export async function fetchStudyCombinedReport(studyId: string): Promise<Analysi
   return parsed;
 }
 
-export async function exportExcel(
-  records: MedicalRecord[],
-  patientInfo: PatientInfo,
-): Promise<Blob> {
-  const response = await authBackendFetch("/api/v1/reports/export/excel", {
-    method: "POST",
-    body: JSON.stringify({ records, patient_info: patientInfo }),
-  });
-  if (!response.ok) throw new Error("Excel export failed.");
-  return response.blob();
-}
 export async function renameStudy(id: string, name: string): Promise<StudySummary> {
   const response = await authBackendFetch(`/api/v1/studies/${encodeURIComponent(id)}`, {
     method: "PATCH",

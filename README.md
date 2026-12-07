@@ -242,7 +242,7 @@ Core implementation:
 - backend_api/app/services.py (orchestration)
 - backend_api/app/extraction.py (PDF text, OCR, model prompt, validation)
 - backend_api/app/values.py (results, ranges, statuses, dates)
-- backend_api/app/patients.py, insights.py, exports.py, chat.py
+- backend_api/app/patients.py, insights.py, chat.py
 
 ### 11.3 Normalization and data engineering
 
