@@ -242,32 +242,34 @@ def parse_reference_range(ref_range_str):
     return None, None, None
 
 
-# Add this debugging version of the main workflow
-# Replace the existing parse_date_dd_mm_yyyy function if it has issues
+_ISO_DATE = re.compile(r"^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)")
+_DAY_FIRST_FORMATS = ("%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y")
+
+
 def parse_date_dd_mm_yyyy(date_str):
-    """FIXED: Parse date string ensuring DD/MM/YYYY format"""
-    if not date_str or pd.isna(date_str) or date_str in ['N/A', '']:
+    """A report date, day first as Indian labs print it, or year first (2024-01-12). None when any part is missing."""
+    if not date_str or pd.isna(date_str):
+        return None
+    text = str(date_str).strip()
+    if text in ("N/A", ""):
         return None
 
-    # Convert to string in case it's not already
-    date_str = str(date_str).strip()
-
-    try:
-        # First try to parse as DD/MM/YYYY
-        return pd.to_datetime(date_str, format='%d/%m/%Y', errors='raise')
-    except (ValueError, TypeError, OverflowError):
+    iso = _ISO_DATE.match(text)
+    if iso:
+        # Read by hand: with dayfirst, pandas turned 2024-01-12 into 1 December.
         try:
-            # Try DD-MM-YYYY
-            return pd.to_datetime(date_str, format='%d-%m-%Y', errors='raise')
+            return pd.Timestamp(*(int(part) for part in iso.groups()))
+        except ValueError:
+            return None
+    for date_format in _DAY_FIRST_FORMATS:
+        try:
+            return pd.to_datetime(text, format=date_format, errors="raise")
         except (ValueError, TypeError, OverflowError):
-            try:
-                # Try DD.MM.YYYY
-                return pd.to_datetime(date_str, format='%d.%m.%Y', errors='raise')
-            except (ValueError, TypeError, OverflowError):
-                try:
-                    # If all else fails, try to parse and assume it's in DD/MM/YYYY format
-                    # Force dayfirst=True to ensure DD/MM/YYYY interpretation
-                    return pd.to_datetime(date_str, dayfirst=True, errors='raise')
-                except (ValueError, TypeError, OverflowError):
-                    logger.debug("Could not parse date: %s", date_str)
-                    return None
+            continue
+    if len(re.findall(r"\d+|[A-Za-z]{3,}", text)) < 3:
+        return None  # "2024" or "Jan 2024" has no day; pandas would make up the 1st of January
+    try:
+        return pd.to_datetime(text, dayfirst=True, errors="raise")
+    except (ValueError, TypeError, OverflowError):
+        logger.debug("Could not parse date: %s", text)
+        return None

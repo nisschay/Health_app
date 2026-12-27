@@ -10,7 +10,7 @@ import {
 } from "@/lib/api";
 import type { UploadJobState } from "./useUploadJob";
 import { formatFileSize, relationshipLabel } from "./helpers";
-import { displayStudyName } from "@/lib/format";
+import { displayStudyName, plural } from "@/lib/format";
 import { Check, FileText, Loader2, Upload, X } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -237,10 +237,10 @@ export default function UploadScreen({
                 const all = Object.values(j.progress.files);
                 const added = all.filter((f) => f.step === "done").length;
                 const skipped = all.filter((f) => f.step === "failed").length;
-                return `${added} ${added === 1 ? "report" : "reports"} added${skipped ? ` · ${skipped} skipped` : ""}`;
+                return `${plural(added, "report")} added${skipped ? ` · ${skipped} skipped` : ""}`;
               })()
             : upload.busy
-              ? `Reading ${j?.progress.total ?? files.length} reports`
+              ? `Reading ${plural(j?.progress.total ?? files.length, "report")}`
               : upload.error
                 ? "We could not read these reports"
                 : "Add reports"}
@@ -468,7 +468,7 @@ export default function UploadScreen({
                     {studies.map((s) => (
                       <Choice key={s.id} selected={study === s.id} onClick={() => setStudy(s.id)}>
                         <span className="font-medium">{displayStudyName(s.name)}</span>
-                        <span className="text-xs text-muted-foreground">{s.report_count} reports</span>
+                        <span className="text-xs text-muted-foreground">{plural(s.report_count, "report")}</span>
                       </Choice>
                     ))}
                     <Choice dashed={!!studies.length} selected={!study} onClick={() => setStudy("")}>
@@ -582,7 +582,10 @@ export default function UploadScreen({
                       setUploadMode(sheet ? "append" : "new");
                     }}
                   />
-                  <p className="text-xs text-muted-foreground">Choose one spreadsheet alongside or instead of PDFs.</p>
+                  <p className="text-xs text-muted-foreground">
+                    One row per test, with a Test_Name column and one column of results per report, headed by its date
+                    (12-01-2024). Test_Category, Unit and Reference_Ranges columns are optional.
+                  </p>
                 </CollapsibleContent>
               </Collapsible>
               <div className="flex items-start gap-3 rounded-lg border p-4">
