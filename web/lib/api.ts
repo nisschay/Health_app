@@ -112,7 +112,15 @@ async function authFetch(url: string, options: RequestInit, timeoutMs: number): 
 
 const isRead = (options: RequestInit) => (options.method ?? "GET").toUpperCase() === "GET";
 
+let _demoBackend: ((path: string, options: RequestInit) => Response) | null = null;
+
+/** The demo answers every request in the browser, so it works while the server sleeps. Lasts until the page is reloaded. */
+export function setDemoBackend(backend: NonNullable<typeof _demoBackend>) {
+  _demoBackend = backend;
+}
+
 async function authBackendFetch(path: string, options: RequestInit = {}, timeoutMs?: number): Promise<Response> {
+  if (_demoBackend) return _demoBackend(path, options);
   const limit = timeoutMs ?? (isRead(options) ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS);
   let response = await authFetch(`${API_BASE_URL}${path}`, options, limit);
   // Only reads are retried: repeating a POST could start a second upload job.

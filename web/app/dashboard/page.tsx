@@ -37,16 +37,19 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { relationshipLabel } from "./helpers";
+import { useMode } from "./mode";
 import { useTokenRetry } from "./useTokenRetry";
 import { ACTIVE_JOB_KEY } from "./types";
 import { useUploadJob } from "./useUploadJob";
 
 // Loaded only when their screen opens, to keep the first dashboard load small.
 const UploadScreen = dynamic(() => import("./UploadScreen"), { loading: LoadingCards });
+const DemoUpload = dynamic(() => import("../demo/DemoUpload"), { loading: LoadingCards });
 const AccountScreen = dynamic(() => import("./AccountScreen"), { loading: LoadingCards });
 
 export default function DashboardPage() {
   const auth = useAuth();
+  const { path, demo } = useMode();
   const run = useTokenRetry();
   const [params, setParams] = useState(() => new URLSearchParams());
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
@@ -90,7 +93,7 @@ export default function DashboardPage() {
       );
       if (!link || link.target || link.hasAttribute("download")) return;
       const url = new URL(link.href, location.href);
-      if (url.origin !== location.origin || url.pathname !== "/dashboard")
+      if (url.origin !== location.origin || url.pathname !== path)
         return;
       // A link to a section of this same page: let the browser scroll to it.
       if (url.search === location.search && url.hash) return;
@@ -99,10 +102,10 @@ export default function DashboardPage() {
     };
     document.addEventListener("click", click);
     return () => document.removeEventListener("click", click);
-  }, [navigate]);
+  }, [navigate, path]);
   useEffect(() => {
-    if (localStorage.getItem(ACTIVE_JOB_KEY))
-      window.history.replaceState(null, "", "/dashboard?view=upload");
+    if (!demo && localStorage.getItem(ACTIVE_JOB_KEY))
+      window.history.replaceState(null, "", `${path}?view=upload`);
     setParams(new URLSearchParams(window.location.search));
     const pop = (event: PopStateEvent) => {
       after.current = { scrollY: (event.state as { scrollY?: number } | null)?.scrollY ?? 0 };
@@ -110,7 +113,7 @@ export default function DashboardPage() {
     };
     window.addEventListener("popstate", pop);
     return () => window.removeEventListener("popstate", pop);
-  }, []);
+  }, [demo, path]);
   useEffect(() => {
     if (auth.loading || auth.user || leaving.current) return;
     window.location.replace(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
@@ -205,15 +208,15 @@ export default function DashboardPage() {
         )
           navigate(
             j.study_id
-              ? `/dashboard?study=${j.study_id}`
-              : `/dashboard?analysis=${j.analysis_id}`,
+              ? `${path}?study=${j.study_id}`
+              : `${path}?analysis=${j.analysis_id}`,
           );
       }
     },
-    [reload, navigate],
+    [reload, navigate, path],
   );
   const upload = useUploadJob(
-    !!auth.user && auth.emailVerified,
+    !demo && !!auth.user && auth.emailVerified,
     run,
     completed,
   );
@@ -233,7 +236,7 @@ export default function DashboardPage() {
     () => (reportRecords && analysis ? summariseReportTests(analysis.records, reportRecords) : allTests),
     [reportRecords, analysis, allTests],
   );
-  const reportLinks = useMemo(() => buildReportLinks(analysis?.records ?? [], base), [analysis, base]);
+  const reportLinks = useMemo(() => buildReportLinks(analysis?.records ?? [], base, path), [analysis, base, path]);
   const reportBase = report ? `${base}&report=${encodeURIComponent(report)}` : base;
   const selectedTest = tests.find((t) => t.name === params.get("test"));
   const personGroup = summary?.profiles.find((p) =>
@@ -264,9 +267,9 @@ export default function DashboardPage() {
   useEffect(() => {
     if (analysis && params.has("test") && !selectedTest) {
       setNotice(report ? "That test is not in this report." : "That test is not in this study.");
-      navigate(`/dashboard${reportBase}`);
+      navigate(`${path}${reportBase}`);
     }
-  }, [analysis, params, selectedTest, report, reportBase, navigate]);
+  }, [analysis, params, selectedTest, report, reportBase, navigate, path]);
   useEffect(() => {
     if (!notice) return;
     toast(notice);
@@ -332,6 +335,9 @@ export default function DashboardPage() {
                 >
                   Go to sign-in
                 </Button>
+                <Button size="sm" variant="outline" asChild>
+                  <a href="/demo">Look at the demo</a>
+                </Button>
               </span>
             </AlertDescription>
           </Alert>
@@ -355,7 +361,7 @@ export default function DashboardPage() {
   const who = personGroup
     ? `${person} · ${personGroup.relationship === "self" ? "You" : relationshipLabel(personGroup.relationship)}`
     : person;
-  const personHref = personGroup ? `/dashboard#person-${personGroup.profile_id}` : "/dashboard";
+  const personHref = personGroup ? `${path}#person-${personGroup.profile_id}` : path;
   const crumb = (href: string, label: string, className = "") => (
     <a href={href} className={`truncate text-muted-foreground hover:text-foreground ${className}`}>
       {label}
@@ -381,7 +387,7 @@ export default function DashboardPage() {
           </li>
           {(selectedTest || reportTitle) && (
             <li className={`${reportTitle ? "hidden sm:flex" : "flex"} min-w-0 items-center gap-1.5`}>
-              {crumb(`/dashboard${base}`, studyTitle, "max-w-32 sm:max-w-none")}
+              {crumb(`${path}${base}`, studyTitle, "max-w-32 sm:max-w-none")}
               {sep()}
             </li>
           )}
@@ -456,7 +462,7 @@ export default function DashboardPage() {
           exporting={exporting}
           onPdf={() => void download("pdf")}
         />
-        {study && (
+        {study && !demo && (
           <StudyActions
             id={study}
             title={studyTitle}
@@ -464,7 +470,7 @@ export default function DashboardPage() {
             run={run}
             deleted={async () => {
               await reload();
-              navigate("/dashboard");
+              navigate(path);
             }}
             renamed={async () => {
               await reload();
@@ -512,7 +518,9 @@ export default function DashboardPage() {
             </AlertDescription>
           </Alert>
         )}
-        {view === "upload" ? (
+        {demo && (view === "upload" || view === "account") ? (
+          <DemoUpload />
+        ) : view === "upload" ? (
           <UploadScreen params={params} upload={upload} run={run} reload={() => void reload()} />
         ) : view === "account" ? (
           <AccountScreen runWithTokenRetry={run} onAccountDeleted={() => window.location.assign("/login")} />
@@ -524,7 +532,7 @@ export default function DashboardPage() {
                 <div className="flex gap-2">
                   <Button onClick={() => setRetryKey((k) => k + 1)}>Try again</Button>
                   <Button variant="outline" asChild>
-                    <a href="/dashboard">Back to home</a>
+                    <a href={path}>Back to home</a>
                   </Button>
                 </div>
               </div>
@@ -550,7 +558,7 @@ export default function DashboardPage() {
                             <FileText className="size-4 shrink-0" aria-hidden="true" /> {report}
                           </p>
                         </div>
-                        <a href={`/dashboard${base}#reports`} className="inline-flex w-fit items-center gap-2 text-sm font-medium underline-offset-4 hover:underline">
+                        <a href={`${path}${base}#reports`} className="inline-flex w-fit items-center gap-2 text-sm font-medium underline-offset-4 hover:underline">
                           <ArrowLeft className="size-4" aria-hidden="true" /> {study ? "All reports in this study" : "Back to analysis"}
                         </a>
                       </header>
@@ -563,10 +571,10 @@ export default function DashboardPage() {
                   <div className="grid gap-6">
                     {reportTitle && (
                       <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium text-primary">
-                        <a href={`/dashboard${reportBase}`} className="inline-flex items-center gap-2 hover:underline">
+                        <a href={`${path}${reportBase}`} className="inline-flex items-center gap-2 hover:underline">
                           <ArrowLeft className="size-4" aria-hidden="true" /> Back to report
                         </a>
-                        <a href={`/dashboard${base}&test=${encodeURIComponent(selectedTest.name)}`} className="hover:underline">
+                        <a href={`${path}${base}&test=${encodeURIComponent(selectedTest.name)}`} className="hover:underline">
                           View full test history
                         </a>
                       </div>

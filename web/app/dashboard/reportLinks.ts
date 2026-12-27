@@ -21,7 +21,7 @@ export function dayKey(text: string | null | undefined): string | null {
 }
 
 /** One link per report, to its own page, keyed by the report's date. */
-export function buildReportLinks(records: MedicalRecord[], base: string): ReportLink[] {
+export function buildReportLinks(records: MedicalRecord[], base: string, path = "/dashboard"): ReportLink[] {
   const seen = new Set<string>();
   const links: ReportLink[] = [];
   for (const r of records) {
@@ -29,7 +29,7 @@ export function buildReportLinks(records: MedicalRecord[], base: string): Report
     const day = dayKey(r.Test_Date);
     if (!day || seen.has(file)) continue;
     seen.add(file);
-    links.push({ day, href: `/dashboard${base}&report=${encodeURIComponent(file).replace(/\(/g, "%28").replace(/\)/g, "%29")}` });
+    links.push({ day, href: `${path}${base}&report=${encodeURIComponent(file).replace(/\(/g, "%28").replace(/\)/g, "%29")}` });
   }
   return links;
 }
