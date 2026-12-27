@@ -14,7 +14,7 @@ import {
   type ReportJob,
 } from "@/lib/api";
 import { summariseTests, summariseReportTests, summariseStudy, doctorList } from "@/lib/results";
-import { displayStudyName, displayTestName, formatDate } from "@/lib/format";
+import { displayStudyName, displayTestName, formatDate, plural } from "@/lib/format";
 import AppShell from "./AppShell";
 import HomeScreen from "./HomeScreen";
 import ResultsScreen from "./ResultsScreen";
@@ -459,7 +459,7 @@ export default function DashboardPage() {
       logout={() => void logout()}
     >
       <div className="grid gap-6">
-        {error && (
+        {error && view !== "upload" && (
           <Alert variant="destructive">
             <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
               {error}
@@ -524,7 +524,7 @@ export default function DashboardPage() {
                     )
                     : heading(
                         studyTitle,
-                        `${who} · ${reportCount} reports · ${stats.earliestReportDate && stats.earliestReportDate !== stats.latestReportDate ? `${formatDate(stats.earliestReportDate)} to ` : ""}${formatDate(stats.latestReportDate)}${studyInfo?.consistent_lab_name ? ` · ${studyInfo.consistent_lab_name}` : ""}`,
+                        `${who} · ${plural(reportCount, "report")} · ${stats.earliestReportDate && stats.earliestReportDate !== stats.latestReportDate ? `${formatDate(stats.earliestReportDate)} to ` : ""}${formatDate(stats.latestReportDate)}${studyInfo?.consistent_lab_name ? ` · ${studyInfo.consistent_lab_name}` : ""}`,
                       )}
                 {selectedTest ? (
                   <div className="grid gap-6">

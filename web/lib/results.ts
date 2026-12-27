@@ -84,7 +84,11 @@ export function statusBasis(r: Reading): "range" | "flag" | null {
 }
 export type Verdict =
   "better" | "worse" | "same" | "back-in-range" | "first" | null;
-const outside = (r: Reading) => !["normal", "none"].includes(r.status);
+/** Anything the lab flagged: high, low, critical, borderline, or detected where nothing was expected. */
+const isOutside = (status: StatusKind) => status !== "normal" && status !== "none";
+const outside = (r: Reading) => isOutside(r.status);
+/** How many tests in one report are outside the lab's range, counted as the report's own page counts them. */
+export const countOutside = (rows: MedicalRecord[]) => summariseTests(rows).filter((t) => t.needsAttention).length;
 const distance = (r: Reading) =>
   r.value === null
     ? 0
