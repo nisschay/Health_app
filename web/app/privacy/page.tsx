@@ -45,7 +45,8 @@ export default function PrivacyPage() {
           </li>
           <li>
             A cache of what the AI read from each of your reports, so
-            re-uploading the same file is fast. It is yours alone.
+            re-uploading the same file is fast. It is yours alone, and deleting
+            any report, study or person clears it.
           </li>
         </ul>
 
