@@ -498,7 +498,7 @@ export default function DashboardPage() {
       logout={() => void logout()}
     >
       <div className="grid gap-6">
-        {error && (
+        {error && view !== "upload" && (
           <Alert variant="destructive">
             <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
               {error}
@@ -565,7 +565,7 @@ export default function DashboardPage() {
                     )
                     : heading(
                         studyTitle,
-                        `${who} · ${reportCount} reports · ${stats.earliestReportDate && stats.earliestReportDate !== stats.latestReportDate ? `${formatDate(stats.earliestReportDate)} to ` : ""}${formatDate(stats.latestReportDate)}${studyInfo?.consistent_lab_name ? ` · ${studyInfo.consistent_lab_name}` : ""}`,
+                        `${who} · ${plural(reportCount, "report")} · ${stats.earliestReportDate && stats.earliestReportDate !== stats.latestReportDate ? `${formatDate(stats.earliestReportDate)} to ` : ""}${formatDate(stats.latestReportDate)}${studyInfo?.consistent_lab_name ? ` · ${studyInfo.consistent_lab_name}` : ""}`,
                       )}
                 {selectedTest ? (
                   <div className="grid gap-6">

@@ -7,7 +7,7 @@ import {
   type AnalysisHistoryItem,
   type AnalysisResponse,
 } from "@/lib/api";
-import { normalizeStatus, summariseTests } from "@/lib/results";
+import { countOutside, summariseTests } from "@/lib/results";
 import { displayStudyName, displayTestName, formatDate, plural } from "@/lib/format";
 import { parseMedicalDate } from "@/lib/medicalDate";
 import { recentAttention } from "@/lib/resultPresentation";
@@ -49,10 +49,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 type Load = { state: "loading" } | { state: "failed" } | { state: "loaded"; data: AnalysisResponse };
 type Profile = DashboardSummary["profiles"][number];
-
-function outsideRangeCount(rows: AnalysisResponse["records"]): number {
-  return rows.filter((row) => ["high", "low", "critical"].includes(normalizeStatus(row.Status))).length;
-}
 
 export default function HomeScreen({
   name,
@@ -231,7 +227,7 @@ export default function HomeScreen({
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/20 pt-3 text-sm">
                     <span className="text-hero-muted">
-                      {plural(latestReport.rows.length, "result")} · {outsideRangeCount(latestReport.rows)} outside range
+                      {plural(latestReport.rows.length, "result")} · {countOutside(latestReport.rows)} outside range
                     </span>
                     <span className="flex items-center gap-1 font-medium underline-offset-4 group-hover:underline">
                       Open report <ChevronRight className="size-4" aria-hidden="true" />
@@ -253,7 +249,7 @@ export default function HomeScreen({
                                 {who} · {formatDate(rows[0]?.Test_Date)}
                               </span>
                               <span className="block truncate text-xs text-muted-foreground">
-                                {outsideRangeCount(rows)} outside range · {rows[0]?.Lab_Name || file}
+                                {countOutside(rows)} outside range · {rows[0]?.Lab_Name || file}
                               </span>
                             </span>
                             <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -285,7 +281,7 @@ export default function HomeScreen({
                 const own = p.studies.filter((s) => s.report_count > 0);
                 return (
                   <Card key={p.profile_id} id={`person-${p.profile_id}`} className="scroll-mt-20 gap-3">
-                    <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+                    <CardHeader className="flex items-center justify-between gap-3">
                       <div className="flex min-w-0 items-center gap-3">
                         <Initials name={p.full_name} className="size-10 rounded-md text-sm text-muted-foreground" />
                         <div className="min-w-0">

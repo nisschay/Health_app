@@ -2,8 +2,8 @@
 import { useState } from "react";
 import { ChevronRight, FileText } from "lucide-react";
 import type { AnalysisResponse } from "@/lib/api";
-import { normalizeStatus } from "@/lib/results";
-import { formatDate } from "@/lib/format";
+import { countOutside } from "@/lib/results";
+import { formatDate, plural } from "@/lib/format";
 import { parseMedicalDate } from "@/lib/medicalDate";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -27,7 +27,7 @@ export default function ReportsList({ analysis, base }: { analysis: AnalysisResp
       <Card className="gap-0 py-0">
         <ul className="divide-y">
           {(all ? files : files.slice(0, 4)).map(({ file, rows }) => {
-            const out = rows.filter((r) => ["critical", "high", "low"].includes(normalizeStatus(r.Status))).length;
+            const out = countOutside(rows);
             return (
               <li key={file}>
                 <a
@@ -46,7 +46,7 @@ export default function ReportsList({ analysis, base }: { analysis: AnalysisResp
                     </span>
                   </span>
                   <span className="hidden text-right text-xs text-muted-foreground sm:block">
-                    {rows.length} results
+                    {plural(rows.length, "result")}
                     <span className="block">{out} outside range</span>
                   </span>
                   <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />

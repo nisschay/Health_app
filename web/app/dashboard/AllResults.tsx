@@ -64,12 +64,12 @@ export default function AllResults({ tests, base }: { tests: TestSummary[]; base
               }
             >
               <CollapsibleTrigger className="group flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/50 md:px-6">
-                <ChevronRight className="size-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-90" />
+                <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-90" />
                 <span className="font-medium">{g.category}</span>
-                <span className="text-sm text-muted-foreground">
+                <span className="text-sm whitespace-nowrap text-muted-foreground">
                   {g.tests.length} {g.tests.length === 1 ? "test" : "tests"}
                 </span>
-                <span className="ml-auto">
+                <span className="ml-auto text-right">
                   {(() => {
                     const critical = g.tests.filter((t) => t.latest.status === "critical").length;
                     const inRange = g.tests.filter((t) => t.latest.status === "normal").length;
