@@ -23,7 +23,7 @@ from .extraction import (
     extract_text_from_pdf,
     pdf_page_count,
 )
-from .grounding import ground_results
+from .grounding import ground_ranges, ground_results
 from .insights import calculate_health_score, get_body_system_analysis
 from .llm import EXTRACTION_MODEL_CANDIDATES
 from .normalization import normalize_dataframe, normalize_records
@@ -138,6 +138,8 @@ def _process_single_pdf(
         _cached(store_cached_extraction, text_hash, extracted, owner_uid)
 
     extracted, ungrounded = ground_results(extracted, report_text)
+    checked, invented_ranges = ground_ranges(extracted["test_results"], report_text)
+    extracted = {**extracted, "test_results": checked}
     if ungrounded:
         logger.warning("Left out %d extracted values not found in %s", len(ungrounded), filename)
     df_single, patient_info_single = create_structured_dataframe(extracted, filename)
@@ -146,6 +148,7 @@ def _process_single_pdf(
         "file": filename,
         "ok": True,
         "ungrounded": ungrounded,
+        "invented_ranges": invented_ranges,
         "skipped_pages": max(0, pdf_page_count(payload) - PDF_MAX_PAGES),
         "df": df_single,
         "patient_info": patient_info_single,
@@ -272,6 +275,10 @@ class MedicalAnalysisService:
             if result.get("ungrounded"):
                 names = ", ".join(result["ungrounded"][:5])
                 notes.append(f"{filename}: left out {len(result['ungrounded'])} value(s) the report does not contain ({names})")
+
+            if result.get("invented_ranges"):
+                names = ", ".join(result["invented_ranges"][:5])
+                notes.append(f"{filename}: no range is shown for {len(result['invented_ranges'])} test(s), because the report does not print the one that was read ({names})")
 
             if isinstance(df_single, pd.DataFrame) and not df_single.empty:
                 all_dfs.append(df_single)

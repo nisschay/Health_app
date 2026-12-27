@@ -48,7 +48,7 @@ function ReportRow({ test: t, base }: { test: TestSummary; base: string }) {
         </span>
         <span className="min-w-0 text-sm [overflow-wrap:anywhere]">
           <span className="block text-xs text-muted-foreground">Lab&apos;s range</span>
-          {r.rangeText === "N/A" ? "No range given" : r.rangeText}
+          {r.rangeText}
         </span>
         <ChevronRight className="hidden size-4 self-center text-primary @3xl:block" aria-hidden="true" />
       </a>

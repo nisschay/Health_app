@@ -65,6 +65,19 @@ def strip_digit_grouping(text: str) -> str:
     return _DIGIT_GROUPING_PATTERN.sub(lambda match: match.group(0).replace(",", ""), text)
 
 
+# An antibody titre, "1:320": the dilution is the result, and more is higher. Not a ratio such as "1:1.5".
+_TITRE_PATTERN = re.compile(r"(?<![\d.:])1\s*:\s*(\d+)(?![\d.:])")
+
+
+def is_titre(text) -> bool:
+    return isinstance(text, str) and bool(_TITRE_PATTERN.search(text))
+
+
+def _titres_as_numbers(text: str) -> str:
+    """'< 1:80' -> '< 80'. Read as a number, every titre was 1, so 1:320 looked no higher than 1:80."""
+    return _TITRE_PATTERN.sub(r"\1", text)
+
+
 def parse_result_numeric(value) -> tuple[float | None, str | None]:
     """Parse a lab result into (numeric_value, comparator); "< 0.5" -> (0.5, "<")."""
     if value is None:
@@ -87,7 +100,7 @@ def parse_result_numeric(value) -> tuple[float | None, str | None]:
         comparator = _COMPARATOR_CANONICAL.get(comparator_match.group(1))
         text = text[comparator_match.end():]
 
-    text = strip_digit_grouping(text)
+    text = _titres_as_numbers(strip_digit_grouping(text))
 
     number_match = _RESULT_NUMBER_PATTERN.search(text)
     if not number_match:
@@ -116,13 +129,21 @@ def _canonical_status(raw_status) -> str:
 
 
 def _status_from_numbers(result, reference_range) -> str | None:
-    value, _ = parse_result_numeric(result)
+    value, comparator = parse_result_numeric(result)
     low, high, kind = parse_reference_range(reference_range)
-    if value is None or kind not in {"range", "less_than", "greater_than"}:
+    if value is None or kind not in {"range", "less_than", "greater_than"} or is_titre(result) != is_titre(reference_range):
         return None
+    if comparator in ("<", "<="):  # the real value is anywhere below: say only what that settles
+        if low is not None and low > 0:
+            return STATUS_LOW if value < low or (value == low and comparator == "<") else None
+        return STATUS_NORMAL if high is not None and value <= high else None
+    if comparator in (">", ">="):
+        if high is not None:
+            return STATUS_HIGH if value > high or (value == high and comparator == ">") else None
+        return STATUS_NORMAL if value >= low else None
     if low is not None and value < low:
         return STATUS_LOW
-    if high is not None and value > high:
+    if high is not None and (value > high or (value == high and is_titre(result) and re.search(r"<\s*1\s*:", str(reference_range)))):
         return STATUS_HIGH
     return STATUS_NORMAL
 
@@ -212,7 +233,7 @@ def parse_reference_range(ref_range_str):
     if not isinstance(ref_range_str, str) or ref_range_str.lower() == 'n/a' or not ref_range_str.strip():
         return None, None, None
 
-    text = strip_digit_grouping(ref_range_str.strip())
+    text = _titres_as_numbers(strip_digit_grouping(ref_range_str.strip()))
     lowered = text.lower()
     if lowered in ["negative", "non reactive", "not detected", "nil", "absent", "not present"]:
         return None, None, "qualitative_normal"
