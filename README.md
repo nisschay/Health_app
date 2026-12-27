@@ -1,5 +1,5 @@
 ---
-title: Medical Report Analyzer API
+title: LabTrail API
 emoji: 🩺
 colorFrom: green
 colorTo: blue
@@ -8,13 +8,17 @@ app_port: 7860
 pinned: false
 ---
 
-# Medical Report Analyzer
+# LabTrail
 
-Production URL: https://health-app-lovat-eta.vercel.app/
+Turns scattered lab report PDFs into one health timeline, and answers questions about it.
 
-## 1) What Is This?
+**[Open the app](https://health-app-lovat-eta.vercel.app/)**
 
-Medical Report Analyzer helps families and caregivers organize medical reports that are usually scattered across PDFs, labs, and timelines. Instead of treating each report as a one-off file, it builds a longitudinal health history with normalized test names and values, then adds an AI clinical assistant to explain trends and answer report-specific questions.
+![LabTrail results view with sample data: each test shows its latest value, whether it is high, low or critical, and how it compares with the lab's range](docs/screenshots/results.png)
+
+## 1) What is this?
+
+Every lab names and formats the same test differently, so a family's results end up scattered across PDFs that are hard to compare. LabTrail reads the reports, matches the test names across labs, and shows how each result changes over time. You can also ask questions, which are answered from your own results with cited guideline extracts.
 
 ## 2) Important Disclaimers
 
@@ -60,8 +64,8 @@ Medical Report Analyzer helps families and caregivers organize medical reports t
 ### 6.2 Setup
 
 ```bash
-git clone <repo-url>
-cd Medical_Project
+git clone https://github.com/nisschay/Health_app.git
+cd Health_app
 
 python3 -m venv .venv
 source .venv/bin/activate
