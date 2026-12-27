@@ -12,14 +12,9 @@ import { auth } from "@/lib/firebase";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
+import { safeNextPath, signInErrorMessage } from "@/lib/signIn";
 
-/** Where the middleware sent the user from, if it is a path on this site; else the dashboard. */
-function pathAfterLogin(): string {
-  const next = new URLSearchParams(window.location.search).get("next");
-  return next && next.startsWith("/") && !next.startsWith("//")
-    ? next
-    : "/dashboard";
-}
+const pathAfterLogin = () => safeNextPath(new URLSearchParams(window.location.search).get("next"), window.location.origin);
 
 export default function LoginPage() {
   const {
@@ -80,21 +75,7 @@ export default function LoginPage() {
       }
       router.replace(pathAfterLogin());
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Authentication failed.";
-      // Surface friendly messages
-      if (
-        msg.includes("user-not-found") ||
-        msg.includes("wrong-password") ||
-        msg.includes("invalid-credential")
-      ) {
-        setError("Invalid email or password.");
-      } else if (msg.includes("email-already-in-use")) {
-        setError("An account with this email already exists.");
-      } else if (msg.includes("weak-password")) {
-        setError("Password must be at least 6 characters.");
-      } else {
-        setError(msg);
-      }
+      setError(signInErrorMessage(err));
     } finally {
       setIsPending(false);
     }
@@ -106,17 +87,10 @@ export default function LoginPage() {
     try {
       await signInWithGoogle();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Google sign-in failed.";
-      if (!msg.includes("popup-closed")) {
-        setError(msg);
-      }
+      setError(signInErrorMessage(err));
     } finally {
       setIsPending(false);
     }
-  }
-
-  if (loading) {
-    return <main className="flex min-h-svh items-center justify-center text-muted-foreground">Loading…</main>;
   }
 
   return (
