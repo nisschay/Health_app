@@ -1,7 +1,7 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { useAuth } from "@/lib/auth-context";
+import { clearAuthPresenceCookie, useAuth } from "@/lib/auth-context";
 import {
   createProfile,
   fetchStudiesDashboard,
@@ -63,6 +63,9 @@ export default function DashboardPage() {
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState("");
   const [briefOpen, setBriefOpen] = useState(false);
+  const [slowSignIn, setSlowSignIn] = useState(false);
+  // Signing out on purpose: do not carry this page over to whoever signs in next.
+  const leaving = useRef(false);
   const navigate = useCallback((url: string) => {
     window.history.replaceState({ ...window.history.state, scrollY: window.scrollY }, "");
     window.history.pushState(null, "", url);
@@ -109,8 +112,15 @@ export default function DashboardPage() {
     return () => window.removeEventListener("popstate", pop);
   }, []);
   useEffect(() => {
-    if (!auth.loading && !auth.user) window.location.replace("/login");
+    if (auth.loading || auth.user || leaving.current) return;
+    window.location.replace(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
   }, [auth.loading, auth.user]);
+  const waitingForSignIn = auth.loading || !auth.user;
+  useEffect(() => {
+    if (!waitingForSignIn) return;
+    const timer = setTimeout(() => setSlowSignIn(true), 8_000);
+    return () => clearTimeout(timer);
+  }, [waitingForSignIn]);
   const reload = useCallback(async () => {
     setError("");
     try {
@@ -297,12 +307,35 @@ export default function DashboardPage() {
     }
   }
   const logout = async () => {
+    leaving.current = true;
     await auth.logout();
     window.location.assign("/login");
   };
   if (auth.loading || !auth.user)
     return (
-      <main className="mx-auto max-w-5xl p-8">
+      <main className="mx-auto grid max-w-5xl gap-6 p-4 md:p-8">
+        {slowSignIn && (
+          <Alert role="status">
+            <AlertDescription className="grid gap-3">
+              Checking your sign-in is taking longer than usual. The connection may be slow.
+              <span className="flex flex-wrap gap-2">
+                <Button size="sm" onClick={() => window.location.reload()}>
+                  Reload
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    clearAuthPresenceCookie();
+                    window.location.assign("/login");
+                  }}
+                >
+                  Go to sign-in
+                </Button>
+              </span>
+            </AlertDescription>
+          </Alert>
+        )}
         <LoadingCards />
       </main>
     );
@@ -561,7 +594,7 @@ export default function DashboardPage() {
               </div>
             )}
           </AskProvider>
-        ) : (
+        ) : error && !summary ? null : (
           <HomeScreen name={userName} summary={summary} history={history} reload={() => void reload()} run={run} />
         )}
       </div>

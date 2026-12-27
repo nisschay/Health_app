@@ -35,6 +35,7 @@ async function probe(url: string): Promise<Waking> {
 export default function BackendWakeupOverlay() {
   const [waking, setWaking] = useState<Waking>(null);
   const [dismissed, setDismissed] = useState(false);
+  const [long, setLong] = useState(false);
 
   useEffect(() => {
     const url = healthUrl();
@@ -42,11 +43,13 @@ export default function BackendWakeupOverlay() {
 
     let active = true;
     let timer: number | null = null;
+    const started = Date.now();
 
     const tick = async () => {
       const result = await probe(url);
       if (!active) return;
       setWaking(result);
+      setLong(Date.now() - started > 120_000);
       if (result) timer = window.setTimeout(tick, POLL_INTERVAL_MS);
     };
 
@@ -66,7 +69,7 @@ export default function BackendWakeupOverlay() {
       aria-live="polite"
     >
       <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden="true" />
-      <span>Waking up the server. This can take a minute.</span>
+      <span>{long ? "The server is still not answering. We keep checking." : "Waking up the server. This can take a minute."}</span>
       <button
         type="button"
         className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"

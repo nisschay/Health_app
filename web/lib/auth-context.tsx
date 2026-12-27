@@ -27,7 +27,8 @@ import { buildApiUrl, getDirectApiBaseUrl, getPublicApiBaseUrl } from "./apiBase
 import { setAuthTokenProvider } from "./api";
 
 const AUTH_PRESENCE_COOKIE = "mra_auth";
-const AUTH_PRESENCE_MAX_AGE_SECONDS = 60 * 60 * 12;
+// Only a hint for where to send people first. At 12 hours it sent signed-in people to the sign-in page every day.
+const AUTH_PRESENCE_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
 const BACKEND_SYNC_TIMEOUT_MS = 5_000;
 
 function cookieFlags(): string {
@@ -40,7 +41,8 @@ function setAuthPresenceCookie(): void {
   document.cookie = `${AUTH_PRESENCE_COOKIE}=1; ${cookieFlags()}; Max-Age=${AUTH_PRESENCE_MAX_AGE_SECONDS}`;
 }
 
-function clearAuthPresenceCookie(): void {
+/** Also the way out when Firebase does not answer: without the hint, /login opens instead of the dashboard. */
+export function clearAuthPresenceCookie(): void {
   if (typeof document === "undefined") return;
   document.cookie = `${AUTH_PRESENCE_COOKIE}=; ${cookieFlags()}; Max-Age=0`;
 }
@@ -77,8 +79,6 @@ function shouldFallBackToRedirect(error: unknown): boolean {
 
   return (
     error.message.includes("auth/popup-blocked")
-    || error.message.includes("auth/popup-closed-by-user")
-    || error.message.includes("auth/cancelled-popup-request")
     || error.message.includes("auth/operation-not-supported-in-this-environment")
   );
 }

@@ -1,4 +1,5 @@
 import { getDirectApiBaseUrl, getPublicApiBaseUrl } from "./apiBaseUrl";
+import { withTimeout } from "./timeout";
 
 // Token provider - set by AuthContext on login
 let _getTokenFn: (() => Promise<string | null>) | null = null;
@@ -43,18 +44,61 @@ function withAuthHeaders(options: RequestInit, token: string): Headers {
   return headers;
 }
 
-async function authFetch(url: string, options: RequestInit = {}): Promise<Response> {
+/** Nothing usable came back: no connection, no answer in time, or a server that is still starting. */
+export class ServerUnavailableError extends Error {
+  constructor(message = "Could not reach the server. Check your connection and try again.") {
+    super(message);
+    this.name = "ServerUnavailableError";
+  }
+}
+
+const TOKEN_TIMEOUT_MS = 30_000;
+const READ_TIMEOUT_MS = 20_000;
+const WRITE_TIMEOUT_MS = 60_000;
+// Asking walks through several AI models, and an upload can be 25 MB on a slow line.
+const ASK_TIMEOUT_MS = 3 * 60_000;
+const UPLOAD_TIMEOUT_MS = 15 * 60_000;
+// The free server sleeps when unused and takes up to a minute to wake: a read keeps trying for this long.
+const READ_RETRY_FOR_MS = 75_000;
+const READ_RETRY_DELAY_MS = 3_000;
+
+/** fetch with a deadline that covers the answer's arrival. The caller's own abort still reads as an AbortError. */
+async function fetchWithin(ms: number, url: string, options: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const outer = options.signal;
+  const stop = () => controller.abort();
+  if (outer?.aborted) stop();
+  outer?.addEventListener("abort", stop, { once: true });
+  const timer = setTimeout(stop, ms);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } catch (error) {
+    if (outer?.aborted) throw new DOMException("Aborted", "AbortError");
+    throw new ServerUnavailableError(
+      isAbortError(error) ? "The server took too long to answer. Reload to see whether it went through, then try again." : undefined,
+    );
+  } finally {
+    clearTimeout(timer);
+    outer?.removeEventListener("abort", stop);
+  }
+}
+
+async function authFetch(url: string, options: RequestInit, timeoutMs: number): Promise<Response> {
   let token: string | null = null;
 
   if (_getTokenFn) {
-    token = await _getTokenFn();
+    token = await withTimeout(
+      _getTokenFn(),
+      TOKEN_TIMEOUT_MS,
+      () => new Error("The sign-in service is not answering. Check your connection and try again."),
+    );
   }
 
   if (!token) {
     throw new AuthError("No auth token available");
   }
 
-  const response = await fetch(url, {
+  const response = await fetchWithin(timeoutMs, url, {
     ...options,
     headers: withAuthHeaders(options, token),
   });
@@ -66,14 +110,34 @@ async function authFetch(url: string, options: RequestInit = {}): Promise<Respon
   return response;
 }
 
-async function authBackendFetch(path: string, options: RequestInit = {}): Promise<Response> {
-  let response = await authFetch(`${API_BASE_URL}${path}`, options);
+const isRead = (options: RequestInit) => (options.method ?? "GET").toUpperCase() === "GET";
+
+async function authBackendFetch(path: string, options: RequestInit = {}, timeoutMs?: number): Promise<Response> {
+  const limit = timeoutMs ?? (isRead(options) ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS);
+  let response = await authFetch(`${API_BASE_URL}${path}`, options, limit);
   // Only reads are retried: repeating a POST could start a second upload job.
-  const isRead = (options.method ?? "GET").toUpperCase() === "GET";
-  if (isRead && shouldRetryDirect(response)) {
-    response = await authFetch(`${DIRECT_API_BASE_URL}${path}`, options);
+  if (isRead(options) && shouldRetryDirect(response)) {
+    response = await authFetch(`${DIRECT_API_BASE_URL}${path}`, options, limit);
   }
   return response;
+}
+
+/** A read that waits for a sleeping server instead of failing at once and leaving the person to press "Try again". */
+async function read(path: string, timeoutMs?: number): Promise<Response> {
+  const giveUpAt = Date.now() + READ_RETRY_FOR_MS;
+  for (;;) {
+    try {
+      const response = await authBackendFetch(path, {}, timeoutMs);
+      // 502 to 504 come from the host in front of a server that is starting; a 500 is the app's own answer.
+      if (response.status < 502 || response.status > 504) return response;
+    } catch (error) {
+      if (!(error instanceof ServerUnavailableError)) throw error;
+    }
+    if (Date.now() + READ_RETRY_DELAY_MS > giveUpAt) {
+      throw new ServerUnavailableError("The server is not answering. It may still be starting up: please try again in a minute.");
+    }
+    await sleep(READ_RETRY_DELAY_MS);
+  }
 }
 
 export type PatientInfo = {
@@ -284,10 +348,10 @@ async function parseJsonResponse<T>(response: Response): Promise<T> {
   if (!response.ok) {
     let message = "Request failed.";
     try {
-      const payload = (await response.json()) as { detail?: string };
-      if (payload.detail) {
-        message = payload.detail;
-      }
+      // A refused form comes back as a list, one entry per field.
+      const { detail } = (await response.json()) as { detail?: string | { msg?: string }[] };
+      const text = Array.isArray(detail) ? detail.map((d) => d.msg).filter(Boolean).join(". ") : detail;
+      if (text) message = text;
     } catch {
       message = response.statusText || message;
     }
@@ -298,7 +362,7 @@ async function parseJsonResponse<T>(response: Response): Promise<T> {
 }
 
 export async function downloadMyData(): Promise<Blob> {
-  const response = await authBackendFetch("/api/v1/me/export");
+  const response = await read("/api/v1/me/export", WRITE_TIMEOUT_MS);
   if (!response.ok) await parseJsonResponse(response);
   return response.blob();
 }
@@ -309,7 +373,7 @@ export async function deleteMyAccount(): Promise<void> {
 }
 
 export async function startAnalysisJob(formData: FormData): Promise<ReportJob> {
-  const response = await authBackendFetch("/api/v1/reports/jobs", { method: "POST", body: formData });
+  const response = await authBackendFetch("/api/v1/reports/jobs", { method: "POST", body: formData }, UPLOAD_TIMEOUT_MS);
   return parseJsonResponse<ReportJob>(response);
 }
 
@@ -403,23 +467,23 @@ export async function sendChatMessage(request: ChatRequest): Promise<ChatRespons
       study_id: "studyId" in request ? request.studyId : null,
       analysis_id: "analysisId" in request ? request.analysisId : null,
     }),
-  });
+  }, ASK_TIMEOUT_MS);
   return parseJsonResponse<ChatResponse>(response);
 }
 
 export async function fetchReportHistory(): Promise<AnalysisHistoryItem[]> {
-  const response = await authBackendFetch("/api/v1/reports/history");
+  const response = await read("/api/v1/reports/history");
   return parseJsonResponse<AnalysisHistoryItem[]>(response);
 }
 
 export async function fetchReportById(id: number): Promise<AnalysisResponse> {
-  const response = await authBackendFetch(`/api/v1/reports/history/${id}`);
+  const response = await read(`/api/v1/reports/history/${id}`);
   const parsed = await parseJsonResponse<AnalysisResponse>(response);
   return parsed;
 }
 
 export async function fetchProfiles(): Promise<ProfileItem[]> {
-  const response = await authBackendFetch("/api/v1/studies/profiles");
+  const response = await read("/api/v1/studies/profiles");
   return parseJsonResponse<ProfileItem[]>(response);
 }
 
@@ -434,7 +498,7 @@ export async function createProfile(
 }
 
 export async function fetchStudiesForProfile(profileId: string): Promise<StudySummary[]> {
-  const response = await authBackendFetch(`/api/v1/studies/profiles/${profileId}/studies`);
+  const response = await read(`/api/v1/studies/profiles/${profileId}/studies`);
   return parseJsonResponse<StudySummary[]>(response);
 }
 
@@ -449,12 +513,12 @@ export async function createStudy(
 }
 
 export async function fetchStudiesDashboard(): Promise<DashboardSummary> {
-  const response = await authBackendFetch("/api/v1/studies/dashboard");
+  const response = await read("/api/v1/studies/dashboard");
   return parseJsonResponse<DashboardSummary>(response);
 }
 
 export async function fetchStudyCombinedReport(studyId: string): Promise<AnalysisResponse> {
-  const response = await authBackendFetch(`/api/v1/studies/${studyId}/combined-report`);
+  const response = await read(`/api/v1/studies/${studyId}/combined-report`);
   const parsed = await parseJsonResponse<AnalysisResponse>(response);
   return parsed;
 }
