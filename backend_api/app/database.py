@@ -225,6 +225,8 @@ def get_cached_extraction(text_hash: str) -> dict[str, Any] | None:
 
 def store_cached_extraction(text_hash: str, payload: dict[str, Any], owner_uid: str | None = None) -> None:
     with SessionLocal() as db:
+        if owner_uid and not get_user_by_firebase_uid(db, owner_uid):
+            return  # the account was deleted while its report was being read
         db.merge(ExtractionCache(text_hash=text_hash, payload=payload, owner_uid=owner_uid))
         db.commit()
 
@@ -567,6 +569,12 @@ def delete_profile(db: Session, profile_id: uuid.UUID) -> None:
     db.query(Profile).filter(Profile.id == profile_id).delete(synchronize_session=False)
 
 
+def delete_cached_extractions(db: Session, firebase_uid: str) -> None:
+    """Every cached reading of one user. A cache row does not say which report it came from, so deleting
+    any report clears them all; the only cost is that a file uploaded again is read again. The caller commits."""
+    db.query(ExtractionCache).filter(ExtractionCache.owner_uid == firebase_uid).delete(synchronize_session=False)
+
+
 def delete_account(db: Session, user: User) -> None:
     """Everything stored about one user, in one transaction. The caller commits."""
     for (profile_id,) in db.query(Profile.id).filter(Profile.account_owner_id == user.id).all():
@@ -575,7 +583,7 @@ def delete_account(db: Session, user: User) -> None:
     db.query(ReportJobFile).filter(ReportJobFile.job_id.in_(job_ids)).delete(synchronize_session=False)
     db.query(ReportJob).filter(ReportJob.owner_id == user.id).delete(synchronize_session=False)
     db.query(ReportAnalysis).filter(ReportAnalysis.firebase_uid == user.firebase_uid).delete(synchronize_session=False)
-    db.query(ExtractionCache).filter(ExtractionCache.owner_uid == user.firebase_uid).delete(synchronize_session=False)
+    delete_cached_extractions(db, user.firebase_uid)
     db.query(User).filter(User.id == user.id).delete(synchronize_session=False)
 
 
