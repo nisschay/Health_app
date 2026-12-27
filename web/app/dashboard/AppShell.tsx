@@ -5,6 +5,7 @@ import type { DashboardSummary } from "@/lib/api";
 import { cn } from "cn";
 import Brand from "../Brand";
 import { buildUserInitials, relationshipLabel } from "./helpers";
+import { useMode } from "./mode";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -44,14 +45,15 @@ function NavLink({ href, active, children }: { href: string; active?: boolean; c
 
 /** Home, Add reports, and the people you look after, each opening their results. */
 function Nav({ summary, params }: { summary: DashboardSummary | null; params: URLSearchParams }) {
+  const { path } = useMode();
   const study = params.get("study");
   const view = params.get("view");
   return (
     <nav aria-label="Main" className="grid gap-1 px-3 py-2">
-      <NavLink href="/dashboard" active={!study && !view && !params.get("analysis")}>
+      <NavLink href={path} active={!study && !view && !params.get("analysis")}>
         <House /> Home
       </NavLink>
-      <NavLink href="/dashboard?view=upload" active={view === "upload"}>
+      <NavLink href={`${path}?view=upload`} active={view === "upload"}>
         <Upload /> Add reports
       </NavLink>
       <p className="mt-5 mb-1 px-2.5 text-xs font-semibold text-muted-foreground">People</p>
@@ -59,10 +61,10 @@ function Nav({ summary, params }: { summary: DashboardSummary | null; params: UR
         const withReports = p.studies.filter((s) => s.report_count > 0);
         const href =
           withReports.length === 1
-            ? `/dashboard?study=${withReports[0]!.id}`
+            ? `${path}?study=${withReports[0]!.id}`
             : withReports.length
-              ? `/dashboard#person-${p.profile_id}`
-              : `/dashboard?view=upload&profile=${p.profile_id}`;
+              ? `${path}#person-${p.profile_id}`
+              : `${path}?view=upload&profile=${p.profile_id}`;
         return (
           <NavLink key={p.profile_id} href={href} active={p.studies.some((s) => s.id === study)}>
             <Initials name={p.full_name} className="size-7" />
@@ -75,7 +77,7 @@ function Nav({ summary, params }: { summary: DashboardSummary | null; params: UR
           </NavLink>
         );
       })}
-      <NavLink href="/dashboard?view=upload&newPerson=1">
+      <NavLink href={`${path}?view=upload&newPerson=1`}>
         <UserPlus /> <span className="text-muted-foreground">Add someone</span>
       </NavLink>
     </nav>
@@ -83,6 +85,7 @@ function Nav({ summary, params }: { summary: DashboardSummary | null; params: UR
 }
 
 function AccountMenu({ name, email, logout }: { name: string; email: string; logout: () => void }) {
+  const { path } = useMode();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger className="flex w-full items-center gap-2 rounded-md p-2 text-left text-sm hover:bg-muted">
@@ -97,7 +100,7 @@ function AccountMenu({ name, email, logout }: { name: string; email: string; log
         <DropdownMenuLabel className="truncate font-normal text-muted-foreground">{email}</DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
-          <a href="/dashboard?view=account">
+          <a href={`${path}?view=account`}>
             <Settings /> Account and data
           </a>
         </DropdownMenuItem>
@@ -135,19 +138,31 @@ export default function AppShell({
   logout: () => void;
   children: React.ReactNode;
 }) {
+  const { path, demo } = useMode();
   const [drawer, setDrawer] = useState(false);
   const page = params.toString();
   useEffect(() => setDrawer(false), [page]);
   const sidebar = (
     <div className="flex h-full flex-col">
-      <a href="/dashboard" className="px-5 py-5">
+      <a href={path} className="px-5 py-5">
         <Brand />
       </a>
       <div className="flex-1 overflow-y-auto">
         <Nav summary={summary} params={params} />
       </div>
       <div className="border-t p-2">
-        <AccountMenu name={name} email={email} logout={logout} />
+        {demo ? (
+          <div className="grid gap-2 p-1">
+            <Button asChild>
+              <a href="/login?mode=register">Create a free account</a>
+            </Button>
+            <Button variant="ghost" asChild>
+              <a href="/login">Sign in</a>
+            </Button>
+          </div>
+        ) : (
+          <AccountMenu name={name} email={email} logout={logout} />
+        )}
       </div>
     </div>
   );
@@ -167,13 +182,23 @@ export default function AppShell({
         </SheetContent>
       </Sheet>
       <div data-slot="app-content" className="flex min-w-0 flex-1 flex-col transition-[margin] duration-200">
-        <header className="sticky top-0 z-10 flex h-14 items-center gap-2 border-b bg-card/95 px-4 backdrop-blur md:px-8">
+        <div className="sticky top-0 z-10">
+        {demo && (
+          <p className="flex min-h-9 flex-wrap items-center justify-center gap-x-2 bg-primary px-4 py-1.5 text-center text-xs text-primary-foreground sm:text-sm">
+            <span>Demo: these people and results are made up.</span>
+            <a className="font-medium underline underline-offset-4" href="/login?mode=register">
+              Use your own reports
+            </a>
+          </p>
+        )}
+        <header className="flex h-14 items-center gap-2 border-b bg-card/95 px-4 backdrop-blur md:px-8">
           <Button variant="ghost" size="icon" className="-ml-2 md:hidden" aria-label="Open menu" onClick={() => setDrawer(true)}>
             <Menu />
           </Button>
           <div className="min-w-0 flex-1 truncate text-sm">{title}</div>
           {actions && <div className="flex items-center gap-2">{actions}</div>}
         </header>
+        </div>
         <main id="main-content" className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-8">
           {children}
         </main>

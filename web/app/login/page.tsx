@@ -38,6 +38,11 @@ export default function LoginPage() {
   const emailInputRef = useRef<HTMLInputElement>(null);
   const passwordInputRef = useRef<HTMLInputElement>(null);
 
+  // The demo links here to create an account.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("mode") === "register") setMode("register");
+  }, []);
+
   // While a form submit runs, it redirects itself when done: sign-up must save the name and sync it first,
   // or the dashboard loads the profile under the email-made placeholder.
   useEffect(() => {
@@ -130,6 +135,9 @@ export default function LoginPage() {
           <Brand />
           <p className="max-w-xs text-sm text-muted-foreground">Follow your family&apos;s lab results over time.</p>
         </div>
+        <Button variant="outline" className="w-full max-w-sm" asChild>
+          <a href="/demo">Just looking? Open the demo, no account needed</a>
+        </Button>
         <Card className="w-full max-w-sm">
           <CardHeader>
             <h1 className="text-xl leading-snug font-medium">{mode === "login" ? "Welcome back" : "Create your account"}</h1>

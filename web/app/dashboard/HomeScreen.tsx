@@ -13,6 +13,7 @@ import { parseMedicalDate } from "@/lib/medicalDate";
 import { recentAttention } from "@/lib/resultPresentation";
 import { relationshipLabel } from "./helpers";
 import { Initials } from "./AppShell";
+import { useMode } from "./mode";
 import { CriticalAlert, Disclaimer, LoadingCards, SectionHead } from "./ui";
 import { CountBar } from "./StudySummary";
 import ResultRow from "./ResultRow";
@@ -66,6 +67,7 @@ export default function HomeScreen({
   reload: () => void;
   run: <T>(f: () => Promise<T>) => Promise<T>;
 }) {
+  const { path, demo } = useMode();
   // One entry per study on the page now: loading, failed (with a retry) or loaded. Removed studies drop out.
   const [loads, setLoads] = useState<Record<string, Load>>({});
   const [error, setError] = useState("");
@@ -152,7 +154,7 @@ export default function HomeScreen({
         </div>
         {!empty && (
           <Button asChild>
-            <a href="/dashboard?view=upload">
+            <a href={`${path}?view=upload`}>
               <Upload /> Add reports
             </a>
           </Button>
@@ -189,7 +191,7 @@ export default function HomeScreen({
           </CardContent>
           <CardFooter>
             <Button asChild>
-              <a href="/dashboard?view=upload">
+              <a href={`${path}?view=upload`}>
                 <Upload /> Add your first report
               </a>
             </Button>
@@ -302,7 +304,7 @@ export default function HomeScreen({
                             <span className="sr-only sm:not-sr-only">Add reports</span>
                           </a>
                         </Button>
-                        {p.relationship !== "self" && (
+                        {p.relationship !== "self" && !demo && (
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                               <Button variant="ghost" size="icon-sm" aria-label={`More for ${p.full_name}`}>

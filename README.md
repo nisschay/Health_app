@@ -12,7 +12,7 @@ pinned: false
 
 Turns scattered lab report PDFs into one health timeline, and answers questions about it.
 
-**[Open the app](https://health-app-lovat-eta.vercel.app/)**
+**[Try the demo, no sign-up](https://health-app-lovat-eta.vercel.app/demo)** · [Open the app](https://health-app-lovat-eta.vercel.app/)
 
 ![LabTrail results view with sample data: each test shows its latest value, whether it is high, low or critical, and how it compares with the lab's range](docs/screenshots/results.png)
 
@@ -190,11 +190,13 @@ Frontend framework:
 Major frontend modules:
 
 - Authentication
-  - web/lib/auth-context.tsx
+  - web/lib/AuthProvider.tsx, web/lib/auth-context.tsx
   - Firebase sign-in (Google + email/password), token provider wiring, backend sync.
 - Dashboard and workflows
   - web/app/dashboard/page.tsx
   - Study flow modal, uploads with job polling, history retrieval.
+- Demo
+  - web/app/demo, web/lib/demo: the same dashboard over made-up data, answered in the browser. It loads neither Firebase nor the API.
 - Visual components
   - TrendChart, AlertsByCategory, OrganizedDataTree, ClinicalChatPanel.
 
