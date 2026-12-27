@@ -11,7 +11,7 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import type { TestSummary } from "@/lib/results";
-import { formatAmount, formatDate } from "@/lib/format";
+import { formatAmount, formatDate, formatMonth } from "@/lib/format";
 import { statusLabels } from "@/lib/resultPresentation";
 export default function TrendChart({ test }: { test: TestSummary }) {
   const readings = test.readings.filter(
@@ -20,6 +20,8 @@ export default function TrendChart({ test }: { test: TestSummary }) {
       r.unit === test.latest.unit &&
       r.time !== Number.MAX_SAFE_INTEGER,
   );
+  // "11 Feb, 19 Aug, 10 Feb" over two years reads as one: name the year when there is more than one.
+  const sameYear = new Set(readings.map((r) => new Date(r.time).getUTCFullYear())).size < 2;
   const { low, high } = test.latest;
   const nums = [
     ...readings.map((r) => r.value!),
@@ -55,7 +57,7 @@ export default function TrendChart({ test }: { test: TestSummary }) {
               scale="time"
               domain={["dataMin", "dataMax"]}
               tickFormatter={(v) =>
-                formatDate(new Date(v).toISOString(), { year: false })
+                sameYear ? formatDate(new Date(v).toISOString(), { year: false }) : formatMonth(v)
               }
               stroke="var(--muted-foreground)" fontSize={12}
             />

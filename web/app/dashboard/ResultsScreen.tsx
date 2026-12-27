@@ -40,7 +40,7 @@ export default function ResultsScreen({
   const active = filters.find((f) => f.id === filter) ?? filters[0]!;
   const filtered = attention.filter(active.match);
   return (
-    <div className="grid gap-8">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
       <div className="grid gap-4">
         <StudySummary tests={tests} base={base} />
         <nav aria-label="On this page" className="flex flex-wrap gap-2">

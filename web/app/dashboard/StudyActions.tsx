@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { MoreHorizontal, Trash2, Pencil } from "lucide-react";
 import { deleteStudy, renameStudy } from "@/lib/api";
+import { plural } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -123,7 +124,7 @@ export default function StudyActions({
           <AlertDialogHeader>
             <AlertDialogTitle>Delete {title}?</AlertDialogTitle>
             <AlertDialogDescription>
-              This removes this study, its {count} reports and all results in those reports. The person and their other
+              This removes this study, its {plural(count, "report")} and all results in those reports. The person and their other
               studies stay. This cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>

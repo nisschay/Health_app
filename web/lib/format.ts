@@ -54,6 +54,9 @@ export function formatDate(
         timeZone: "UTC",
       }).format(time);
 }
+/** "Feb 2026", for a chart that spans years. */
+export const formatMonth = (time: number) =>
+  new Intl.DateTimeFormat("en-IN", { month: "short", year: "numeric", timeZone: "UTC" }).format(time);
 export const plural = (n: number, one: string, many = `${one}s`) =>
   `${n} ${n === 1 ? one : many}`;
 
