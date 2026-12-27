@@ -60,7 +60,8 @@ export function toReading(r: MedicalRecord) {
     value: r.Result_Numeric ?? parseNumeric(r.Result),
     unit: formatUnit(r.Unit),
     rangeText: formatRange(r.Reference_Range),
-    ...parseRefRange(r.Reference_Range),
+    // Two readers of one range disagreed: this one drew the first of "Male 13-17, Female 12-15" for everyone.
+    ...(r.Ref_Low === undefined ? parseRefRange(r.Reference_Range) : { low: r.Ref_Low, high: r.Ref_High ?? null }),
     status: normalizeStatus(r.Status),
     negative: r.Status?.toLowerCase() === "negative",
     lab: r.Lab_Name ?? null,

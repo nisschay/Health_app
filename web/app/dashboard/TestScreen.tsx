@@ -1,7 +1,7 @@
 import dynamic from "next/dynamic";
 import { FileText } from "lucide-react";
 import { comparablePrevious, statusBasis, type Reading, type TestSummary } from "@/lib/results";
-import { formatDate, formatAmount } from "@/lib/format";
+import { NO_RANGE, formatDate, formatAmount } from "@/lib/format";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusChip, verdictLabels } from "./ui";
@@ -86,7 +86,7 @@ export default function TestScreen({ test: t, base, report = false }: { test: Te
               <RangeViz t={{ ...t, readings: [l] }} />
             ) : (
               <p className="text-sm text-muted-foreground">
-                {l.rangeText && l.rangeText !== "N/A" ? `The lab expects: ${l.rangeText}` : "The report printed no range for this test."}
+                {l.rangeText !== NO_RANGE ? `The lab expects: ${l.rangeText}` : "The report printed no range for this test."}
               </p>
             )}
             <Source r={l} base={base} />

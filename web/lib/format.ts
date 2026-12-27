@@ -9,8 +9,11 @@ export function formatValue(value: unknown, numeric?: number | null): string {
       maximumFractionDigits: decimals,
     });
   }
+  const group = /^(ab|a|b|o)\b(?=\s*(?:$|[+-]|\(|rh|pos|neg))/i.exec(raw);
+  if (group) return group[0].toUpperCase() + raw.slice(group[0].length).toLowerCase().replace(/\brh/, "Rh");
   return raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase();
 }
+export const NO_RANGE = "No range given";
 export function formatAmount(n: number, decimals = 2): string {
   return Math.abs(n).toLocaleString("en-IN", {
     maximumFractionDigits: decimals,
@@ -31,14 +34,14 @@ export function formatUnit(unit?: string | null): string {
   );
 }
 export function formatRange(text?: string | null): string {
-  if (!text?.trim()) return "No range given";
+  if (!text?.trim() || text.trim() === "N/A") return NO_RANGE;
   return text
     .replace(/(\d[\d,.]*)\s*[-–]\s*(\d[\d,.]*)/g, "$1 to $2")
     .replace(/<=|≤/g, "at most ")
     .replace(/>=|≥/g, "at least ")
     .replace(/<\s*/g, "under ")
     .replace(/>\s*/g, "over ")
-    .replace(/\d[\d,]*(?:\.\d+)?/g, (n) => formatValue(n));
+    .replace(/\d+(?:,\d+)*(?:\.\d+)?/g, (n) => formatValue(n));
 }
 export function formatDate(
   text?: string | null,

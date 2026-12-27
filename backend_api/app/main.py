@@ -75,6 +75,7 @@ from .security import (
     unique_name,
 )
 from .services import MedicalAnalysisService
+from .values import parse_reference_range
 
 logger = logging.getLogger(__name__)
 # The app's own notes (which model answered, how long it took) at INFO; libraries such as httpx stay at WARNING.
@@ -550,6 +551,8 @@ def get_report_by_id(
     data = json.loads(row.analysis_json)
     if "health_summary" not in data:
         data = normalize_analysis_payload(data, service)  # rows saved before insights were stored
+    for record in data.get("records") or []:
+        record["Ref_Low"], record["Ref_High"], _ = parse_reference_range(record.get("Reference_Range"))
     return AnalysisResponse(**data)
 
 

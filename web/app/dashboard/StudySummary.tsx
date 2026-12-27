@@ -10,7 +10,7 @@ const segments = (s: ReturnType<typeof summariseStudy>) =>
     { n: s.critical, label: "critical", dot: "bg-red-500/80" },
     { n: s.attention - s.critical, label: s.critical ? "other flags" : "outside range", dot: "bg-amber-600/75 dark:bg-amber-400/75" },
     { n: s.inRange, label: "in range", dot: "bg-emerald-700/60 dark:bg-emerald-400/65" },
-    { n: s.unknown, label: "no range to compare", dot: "bg-muted-foreground/40" },
+    { n: s.unknown, label: "not compared", dot: "bg-muted-foreground/40" },
   ].filter((x) => x.n > 0);
 
 /** A thin bar of the four counts, with a legend that names every colour, including the grey one. */

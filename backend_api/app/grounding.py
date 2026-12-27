@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from .normalization import STATUS_NORMAL, STATUS_NOT_APPLICABLE
 from .values import parse_result_numeric, strip_digit_grouping
 
 _NUMBER = re.compile(r"\d+(?:\.\d+)?")
@@ -39,3 +40,22 @@ def ground_results(payload: dict[str, Any], report_text: str) -> tuple[dict[str,
         result = str((row or {}).get("result") or "")
         (kept if _found(result, numbers, words) else dropped).append(row)
     return {**payload, "test_results": kept}, [str((row or {}).get("test_name") or "unnamed") for row in dropped]
+
+
+def ground_ranges(rows: list[dict[str, Any]], report_text: str) -> tuple[list[dict[str, Any]], list[str]]:
+    """The rows without reference ranges the report does not print, and the names of those tests.
+
+    The app shows "the lab's range"; a textbook range the model filled in is not that. A "Normal"
+    that rested on one goes too. A High or Low stays: it may be the lab's own flag.
+    """
+    numbers = _numbers_in(report_text)
+    checked, invented = [], []
+    for row in rows:
+        printed = _numbers_in(str(row.get("reference_range") or ""))
+        if all(any(round(n / scale, 6) in numbers for scale in _SCALES) for n in printed):
+            checked.append(row)
+            continue
+        status = STATUS_NOT_APPLICABLE if row.get("status") == STATUS_NORMAL else row.get("status")
+        checked.append({**row, "reference_range": "N/A", "status": status})
+        invented.append(str(row.get("test_name") or "unnamed"))
+    return checked, invented
