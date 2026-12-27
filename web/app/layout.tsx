@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
-import { AuthProvider } from "@/lib/auth-context";
 import { Toaster } from "@/components/ui/sonner";
-import BackendWakeupOverlay from "./BackendWakeupOverlay";
 
 import "./globals.css";
 
@@ -34,8 +32,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body className="min-h-svh bg-background font-sans text-foreground antialiased">
-        <AuthProvider>{children}</AuthProvider>
-        <BackendWakeupOverlay />
+        {children}
         <Toaster position="top-center" />
       </body>
     </html>
