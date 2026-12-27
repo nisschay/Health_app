@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 import threading
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +12,7 @@ from sqlalchemy import exists, text
 from sqlalchemy.orm import Session
 
 from .database import (
+    Profile,
     Report,
     ReportAnalysis,
     ReportFinding,
@@ -23,6 +24,7 @@ from .database import (
 )
 from .findings import findings_from_records
 from .normalization import NORMALIZATION_VERSION, normalize_records
+from .patients import looks_like_same_person
 
 logger = logging.getLogger(__name__)
 
@@ -78,15 +80,45 @@ def rows_for_file(rows: list[Any], file_name: str, *, fallback_to_all: bool) -> 
     return [{**row, "Source_Filename": row.get("Source_Filename") or file_name} for row in chosen]
 
 
-def _resolve_report_date(rows: list[dict[str, Any]], fallback: date | None, file_name: str) -> date:
-    """Pick a report date, or refuse. Inventing today's date silently corrupted timelines."""
+NO_DATE = "No report date was found in it, so its results were not saved: they could not be placed in time."
+ALREADY_ADDED = "This report is already in the study, so it was not added again."
+
+
+def _resolve_report_date(rows: list[dict[str, Any]]) -> date | None:
+    """The date printed on this file. Never today's or another file's: either silently corrupts the timeline.
+
+    A date still to come was misread. One day is allowed for time zones ahead of the server's.
+    """
+    latest = date.today() + timedelta(days=1)
+    dates = (parse_report_date(str(row.get("Test_Date") or "")) for row in rows)
+    return next((day for day in dates if day and day <= latest), None)
+
+
+def _printed(rows: list[dict[str, Any]], column: str) -> str | None:
+    """What this file itself says, from its first row that says anything."""
+    values = (str(row.get(column) or "").strip() for row in rows)
+    return next((value for value in values if value and value.upper() != "N/A"), None)
+
+
+def _split_visits(rows: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+    """One group per lab visit. A PDF is one visit; a spreadsheet has a column for each."""
+    visits: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for row in rows:
-        parsed = parse_report_date(str(row.get("Test_Date") or ""))
-        if parsed:
-            return parsed
-    if fallback is None:
-        raise ValueError(f"Could not read a report date for '{file_name}'. Set the report date and try again.")
-    return fallback
+        visits.setdefault((str(row.get("Test_Date") or ""), str(row.get("Lab_Name") or "")), []).append(row)
+    return list(visits.values())
+
+
+def _already_in_study(db: Session, study_id: uuid.UUID, report_date: date, findings: list[ReportFinding]) -> bool:
+    """The same results on the same day: the same report, whatever its file is called now."""
+    stored: dict[uuid.UUID, set] = {}
+    rows = (
+        db.query(ReportFinding.report_id, ReportFinding.canonical_test, ReportFinding.result_text)
+        .join(Report, Report.id == ReportFinding.report_id)
+        .filter(Report.study_id == study_id, Report.report_date == report_date)
+    )
+    for report_id, test, result in rows:
+        stored.setdefault(report_id, set()).add((test, result))
+    return {(f.canonical_test, f.result_text) for f in findings} in stored.values()
 
 
 class NothingSaved(ValueError):
@@ -99,16 +131,17 @@ def save_to_study(
     analysis: dict[str, Any],
     source_filenames: list[str],
     failed: dict[str, str] | None = None,
-) -> list[str]:
-    """Add one report per readable file to the session and return a warning per skipped file.
+) -> tuple[dict[str, str], list[str]]:
+    """Add the readable files to the session. Returns the reason each skipped file was skipped, and notes to check.
 
-    A file that failed extraction, or has no report date, is skipped rather than failing the
-    batch: the other files' results (and the model quota spent on them) are kept.
+    A file that failed extraction, has no report date or is already there is skipped rather than
+    failing the batch: the other files' results (and the model quota spent on them) are kept.
+    The lab, date and patient come from each file's own rows, never from the rest of the batch.
     The caller commits, so the reports and the job status land in one transaction.
     """
     failed = dict(failed or {})
-    patient_info = analysis.get("patient_info") or {}
-    batch_date = parse_report_date(patient_info.get("date"))
+    notes: list[str] = []
+    person = db.query(Profile.full_name).filter(Profile.id == study.profile_id).scalar()
     all_rows = analysis.get("records") or []
     tagged = any(row.get("Source_Filename") for row in all_rows if isinstance(row, dict))
     readable = [name for name in source_filenames if name not in failed]
@@ -116,33 +149,61 @@ def save_to_study(
     saved = 0
     for name in readable:
         rows = rows_for_file(all_rows, name, fallback_to_all=not tagged or len(readable) == 1)
-        normalized = normalize_records(rows)
-        if not normalized:
+        if not rows:
             failed[name] = "No test results were found in this file."
             continue
-        try:
-            report_date = _resolve_report_date(normalized, batch_date, name)
-        except ValueError as exc:
-            failed[name] = str(exc)
-            continue
-        create_report(
-            db,
-            study_id=study.id,
-            file_name=name,
-            file_url=f"uploaded://{name}",
-            report_date=report_date,
-            lab_name=patient_info.get("lab_name"),
-            analysis_data={**analysis, "records": normalized, "total_records": len(normalized)},
-            normalized_records=normalized,
-            normalization_version=NORMALIZATION_VERSION,
-            findings=findings_from_records(study.profile_id, normalized, name),
-        )
-        saved += 1
+        reasons = []
+        visits = _split_visits(rows)
+        for visit in visits:
+            normalized = normalize_records(visit)
+            report_date = _resolve_report_date(normalized)
+            if report_date is None:
+                reasons.append(NO_DATE)
+                continue
+            findings = findings_from_records(study.profile_id, normalized, name)
+            if _already_in_study(db, study.id, report_date, findings):
+                reasons.append(ALREADY_ADDED)
+                continue
+            lab = _printed(normalized, "Lab_Name")
+            printed_for = {
+                "name": _printed(normalized, "Patient_Name"),
+                "age": _printed(normalized, "Age"),
+                "gender": _printed(normalized, "Gender"),
+                "patient_id": _printed(normalized, "Patient_ID"),
+                "date": report_date.strftime("%d-%m-%Y"),
+                "lab_name": lab,
+            }
+            create_report(
+                db,
+                study_id=study.id,
+                file_name=name,
+                file_url=f"uploaded://{name}",
+                report_date=report_date,
+                lab_name=lab,
+                analysis_data={
+                    **analysis,
+                    "patient_info": {key: value or "N/A" for key, value in printed_for.items()},
+                    "records": normalized,
+                    "total_records": len(normalized),
+                },
+                normalized_records=normalized,
+                normalization_version=NORMALIZATION_VERSION,
+                findings=findings,
+            )
+            db.flush()  # so the next file is compared with this one too
+            saved += 1
+            if not looks_like_same_person(printed_for["name"], person):
+                notes.append(f"{name}: printed for {printed_for['name']}, but added to {person}. Check it is in the right place.")
+        if len(reasons) == len(visits):
+            failed[name] = reasons[0]
 
-    warnings = [f"{name}: {reason}" for name, reason in failed.items()]
     if not saved:
-        raise NothingSaved("None of the uploaded files could be saved. " + "; ".join(warnings))
-    return warnings
+        raise NothingSaved("None of the uploaded files could be saved. " + "; ".join(warnings_for(failed)))
+    return failed, list(dict.fromkeys(notes))
+
+
+def warnings_for(failed: dict[str, str]) -> list[str]:
+    return [f"{name}: {reason}" for name, reason in failed.items()]
 
 
 def save_to_history(
@@ -151,12 +212,11 @@ def save_to_history(
     analysis: dict[str, Any],
     source_filenames: list[str],
     failed: dict[str, str] | None = None,
-) -> tuple[ReportAnalysis, list[str]]:
+) -> ReportAnalysis:
     """Add one history row to the session; the caller commits."""
     failed = failed or {}
     names = [name for name in source_filenames if name not in failed] or source_filenames
-    row = save_analysis(db, firebase_uid, analysis.get("patient_info") or {}, analysis, names)
-    return row, [f"{name}: {reason}" for name, reason in failed.items()]
+    return save_analysis(db, firebase_uid, analysis.get("patient_info") or {}, analysis, names)
 
 
 def _stored_rows(report: Report) -> list[dict[str, Any]]:
@@ -183,6 +243,7 @@ def rebuild_report(db: Session, report: Report, profile_id: uuid.UUID) -> list[R
     payload = report.analysis_data if isinstance(report.analysis_data, dict) else {}
     normalized = normalize_records(rows_for_file(payload.get("records") or [], report.file_name, fallback_to_all=True))
     report.normalized_records = normalized
+    report.lab_name = _printed(normalized, "Lab_Name") or report.lab_name  # was the lab of the whole upload
     report.is_normalized = True
     report.normalization_version = NORMALIZATION_VERSION
     findings = findings_from_records(profile_id, normalized, report.file_name)

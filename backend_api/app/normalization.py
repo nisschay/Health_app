@@ -12,7 +12,7 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 # Bump when normalisation output or the findings built from it change; startup rebuilds older reports.
-NORMALIZATION_VERSION = 10
+NORMALIZATION_VERSION = 11
 
 CANONICAL_CATEGORIES = [
     "Haematology",

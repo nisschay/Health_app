@@ -72,6 +72,7 @@ from .security import (
     rate_limiter,
     read_existing_data_upload,
     read_pdf_uploads,
+    unique_name,
 )
 from .services import MedicalAnalysisService
 
@@ -394,7 +395,11 @@ def get_combined_study_report(
     study, profile = _owned_study(db, owner, study_id)
     reports, findings = _study_findings(db, study_id, profile.id)
     by_id = {report.id: report for report in reports}
-    records = _dedupe_records([record_from_finding(finding, by_id.get(finding.report_id)) for finding in findings])
+    names = _distinct_file_names(reports)
+    records = _dedupe_records([
+        {**record_from_finding(finding, by_id.get(finding.report_id)), "Source_Filename": names.get(finding.report_id)}
+        for finding in findings
+    ])
     insights = service.get_health_insights(records) if records else EMPTY_INSIGHTS
     latest = next((r.analysis_data for r in reversed(reports) if isinstance(r.analysis_data, dict) and r.analysis_data), {})
     info = latest.get("patient_info") if isinstance(latest.get("patient_info"), dict) else {}
@@ -414,9 +419,20 @@ def get_combined_study_report(
         health_summary=insights["health_summary"],
         body_systems=insights["body_systems"],
         raw_texts=[],
-        combined_report_file_names=[report.file_name for report in reports],
+        combined_report_file_names=[names[report.id] for report in reports],
         reports_with_data=len({finding.report_id for finding in findings}),
     )
+
+
+def _distinct_file_names(reports) -> dict[UUID, str]:
+    """A name per report. Labs reuse names like report.pdf, and the app tells reports apart by theirs.
+
+    Numbered in the order they were added, so a report's name does not change when another one arrives.
+    """
+    names: dict[UUID, str] = {}
+    for report in sorted(reports, key=lambda r: (r.uploaded_at, str(r.id))):
+        names[report.id] = unique_name(report.file_name, set(names.values()))
+    return names
 
 
 def _study_findings(db: Session, study_id: UUID, profile_id: UUID) -> tuple[list, list[ReportFinding]]:

@@ -31,7 +31,7 @@ from .database import (
     User,
     get_study_by_id,
 )
-from .saving import normalize_analysis_payload, save_to_history, save_to_study
+from .saving import normalize_analysis_payload, save_to_history, save_to_study, warnings_for
 from .security import internal_error
 
 logger = logging.getLogger(__name__)
@@ -68,7 +68,7 @@ def submit(
     if not _reserve(enforce_limit=True):
         raise TooManyJobs("The server is busy reading other reports. Please try again in a few minutes.")
 
-    names = [name for name, _ in pdf_files]
+    names = [name for name, _ in pdf_files] + ([existing_data[0]] if existing_data else [])
     job = ReportJob(
         owner_id=owner.id,
         study_id=study_id,
@@ -181,13 +181,21 @@ def _run(job_id, service, pdf_files, existing_data, include_raw_texts) -> None:
                 return
             names = list(job.source_filenames) or ["uploaded-report.pdf"]
             if job.study_id:
-                warnings = save_to_study(db, get_study_by_id(db, job.study_id), result, names, failed)
+                failed, to_check = save_to_study(db, get_study_by_id(db, job.study_id), result, names, failed)
+                notes = notes + to_check
             else:
-                analysis, warnings = save_to_history(db, requester.user_id, result, names, failed)
-                job.analysis_id = analysis.id
+                job.analysis_id = save_to_history(db, requester.user_id, result, names, failed).id
             job.status = JOB_DONE
             job.finished_at = datetime.utcnow()
-            job.progress = {**job.progress, "stage": "done", "warnings": warnings, "notes": notes}
+            # A file can be read and still not be saved (no date, already there): it was skipped, not added.
+            skipped = {name: {"step": "failed", "percent": 100, "error": reason} for name, reason in failed.items()}
+            job.progress = {
+                **job.progress,
+                "stage": "done",
+                "files": {**job.progress["files"], **skipped},
+                "warnings": warnings_for(failed),
+                "notes": notes,
+            }
             _delete_files(db, job_id)
             db.commit()  # the reports, the "done" status and the files' removal land together
     except Exception as exc:
