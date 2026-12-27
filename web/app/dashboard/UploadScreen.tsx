@@ -97,14 +97,21 @@ export default function UploadScreen({
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  // The people or their studies did not load: the form cannot be filled in until they do.
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const couldNotLoad = (e: Error) => {
+    setError(e.message);
+    setLoadFailed(true);
+  };
   useEffect(() => {
     void run(fetchProfiles)
       .then((p) => {
         setProfiles(p);
         if (p.length === 1 && !params.has("newPerson")) setPerson(p[0]!.id);
       })
-      .catch((e) => setError(e.message));
-  }, [run, params]);
+      .catch(couldNotLoad);
+  }, [run, params, attempt]);
   useEffect(() => {
     if (!person) return;
     let active = true;
@@ -121,11 +128,11 @@ export default function UploadScreen({
               : "",
         );
       })
-      .catch((e) => setError(e.message));
+      .catch((e) => active && couldNotLoad(e));
     return () => {
       active = false;
     };
-  }, [person, run, params]);
+  }, [person, run, params, attempt]);
   const selected = profiles.find((p) => p.id === person);
   const studiesReady = !!person && studiesFor === person;
   useEffect(() => {
@@ -254,7 +261,22 @@ export default function UploadScreen({
       </div>
       {(error || upload.error) && (
         <Alert variant="destructive">
-          <AlertDescription>{error || upload.error}</AlertDescription>
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+            {error || upload.error}
+            {loadFailed && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setError("");
+                  setLoadFailed(false);
+                  setAttempt((n) => n + 1);
+                }}
+              >
+                Try again
+              </Button>
+            )}
+          </AlertDescription>
         </Alert>
       )}
       {upload.busy || finished ? (
