@@ -130,17 +130,17 @@ def _process_single_pdf(
     # So is the owner: each user's cache is their own and is deleted with their account.
     cache_key = f"{owner_uid}|{EXTRACTION_VERSION}|{','.join(EXTRACTION_MODEL_CANDIDATES)}|{report_text}"
     text_hash = hashlib.sha256(cache_key.encode("utf-8", errors="ignore")).hexdigest()
-    payload = _cached(get_cached_extraction, text_hash)
-    if payload is None:
-        payload, error = analyze_medical_report_with_gemini(report_text, api_key)
-        if payload is None:
+    extracted = _cached(get_cached_extraction, text_hash)
+    if extracted is None:
+        extracted, error = analyze_medical_report_with_gemini(report_text, api_key)
+        if extracted is None:
             return {"file": filename, "ok": False, "reason": error or "Extraction failed"}
-        _cached(store_cached_extraction, text_hash, payload, owner_uid)
+        _cached(store_cached_extraction, text_hash, extracted, owner_uid)
 
-    payload, ungrounded = ground_results(payload, report_text)
+    extracted, ungrounded = ground_results(extracted, report_text)
     if ungrounded:
         logger.warning("Left out %d extracted values not found in %s", len(ungrounded), filename)
-    df_single, patient_info_single = create_structured_dataframe(payload, filename)
+    df_single, patient_info_single = create_structured_dataframe(extracted, filename)
 
     return {
         "file": filename,
@@ -183,7 +183,7 @@ class MedicalAnalysisService:
             if progress_callback is not None:
                 progress_callback(event)
 
-        total_files = len(pdf_files or [])
+        total_files = len(pdf_files or []) + (1 if existing_data_file else 0)
         processed_files = 0
         started_at = datetime.utcnow()
 
@@ -303,11 +303,14 @@ class MedicalAnalysisService:
         existing_patient_info: dict[str, Any] = {}
         if existing_data_file:
             existing_name, existing_payload = existing_data_file
-            existing_file_like = NamedBytesIO(existing_payload, existing_name)
-            existing_df, existing_patient_info = process_existing_excel_csv(
-                existing_file_like,
-                all_patient_infos_from_pdfs,
-            )
+            event = {"type": "file", "file": existing_name, "percent": 100, "processed": total_files, "total": total_files}
+            try:
+                existing_df, existing_patient_info = process_existing_excel_csv(NamedBytesIO(existing_payload, existing_name))
+                emit({**event, "step": "done"})
+            except ValueError as exc:
+                failed_by_file[existing_name] = str(exc)
+                failed_files.append(f"{existing_name}: {exc}")
+                emit({**event, "step": "failed", "error": str(exc)})
 
         if not existing_df.empty and all_dfs:
             new_data_df = pd.concat(all_dfs, ignore_index=True)

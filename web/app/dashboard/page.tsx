@@ -14,7 +14,7 @@ import {
   type ReportJob,
 } from "@/lib/api";
 import { summariseTests, summariseReportTests, summariseStudy, doctorList } from "@/lib/results";
-import { displayStudyName, displayTestName, formatDate } from "@/lib/format";
+import { displayStudyName, displayTestName, formatDate, plural } from "@/lib/format";
 import AppShell from "./AppShell";
 import HomeScreen from "./HomeScreen";
 import ResultsScreen from "./ResultsScreen";
@@ -189,7 +189,7 @@ export default function DashboardPage() {
     (j: ReportJob) => {
       void reload();
       if (!(j.progress.warnings?.length || j.progress.notes?.length)) {
-        setNotice(`${j.source_filenames.length} reports added`);
+        setNotice(`${plural(j.source_filenames.length, "report")} added`);
         if (
           new URLSearchParams(window.location.search).get("view") === "upload"
         )

@@ -33,6 +33,8 @@ cryptography==50.0.1
     #   pyjwt
 distro==1.9.0
     # via google-genai
+et-xmlfile==2.0.0
+    # via openpyxl
 fastapi==0.141.1
     # via -r requirements.txt
 firebase-admin==7.5.0
@@ -114,6 +116,8 @@ numpy==2.4.6
     # via
     #   -r requirements.txt
     #   pandas
+openpyxl==3.1.5
+    # via -r requirements.txt
 packaging==26.3
     # via
     #   pytesseract

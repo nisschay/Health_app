@@ -5,10 +5,11 @@ import logging
 import re
 from collections import Counter
 from datetime import datetime
+from difflib import SequenceMatcher
 
 import pandas as pd
 
-from .values import format_date_dd_mm_yyyy, parse_date_dd_mm_yyyy, parse_result_numeric
+from .values import derive_status, format_date_dd_mm_yyyy, parse_date_dd_mm_yyyy, parse_result_numeric
 
 logger = logging.getLogger(__name__)
 
@@ -123,6 +124,28 @@ def are_names_matching(name1, name2):
     if len(matching_parts) >= 2 and len(matching_parts) / len(total_unique_parts) >= 0.6:
         return True
     return False
+
+
+def _same_word(a: str, b: str) -> bool:
+    """One name written two ways: equal, an initial, or a spelling variant (Sunita, Sunitha)."""
+    if len(a) == 1 or len(b) == 1:
+        return a[0] == b[0]
+    return a == b or SequenceMatcher(None, a, b).ratio() >= 0.85
+
+
+def looks_like_same_person(printed: str | None, person: str | None) -> bool:
+    """False only when a report is clearly printed for someone else; a missing or partial name passes.
+
+    Every word of the shorter name must appear in the longer one, so a shared surname
+    (Suresh Rao, Meera Rao) is not enough.
+    """
+    a, b = (re.findall(r"[^\W\d_]+", normalize_name(name).lower()) for name in (printed, person))
+    if not a or not b or b in (["me"], ["my", "profile"]):
+        return True
+    if SequenceMatcher(None, "".join(a), "".join(b)).ratio() >= 0.9:  # an account named after an email address
+        return True
+    short, long = sorted((a, b), key=len)
+    return all(any(_same_word(word, other) for other in long) for word in short)
 
 
 def get_most_common_or_latest(items, is_date=False):
@@ -270,226 +293,106 @@ def smart_consolidate_patient_info(existing_patient_info, new_patient_info_list)
     return consolidated
 
 
-def process_existing_excel_csv(uploaded_excel_file, new_patient_info_list):
+SPREADSHEET_HELP = (
+    "Could not read any results from this spreadsheet. It needs a Test_Name column, and one column of results"
+    " per report with the report's date as its heading (for example 12-01-2024, or 12-01-2024_Lab name)."
+)
+
+
+def _cell(value) -> str:
+    """A cell as text; empty for a blank one. Excel stores dates as datetimes, so write those the way we read them."""
+    if value is None or pd.isna(value):
+        return ""
+    if isinstance(value, datetime):
+        return format_date_dd_mm_yyyy(value)
+    return str(value).strip()
+
+
+def _excel_table(file) -> pd.DataFrame:
+    """The sheet layout: dates in row 2, labs in row 3, results from row 5."""
+    sheet = pd.read_excel(file, sheet_name=0, header=None)
+    if len(sheet) < 5:
+        raise ValueError(SPREADSHEET_HELP)
+    columns = ["Test_Category", "Test_Name"]
+    for day, lab in zip(sheet.iloc[1, 2:], sheet.iloc[2, 2:], strict=True):
+        day, lab = _cell(day), _cell(lab)
+        if "reference" in f"{day} {lab}".lower():
+            columns.append("Reference_Ranges")
+        else:
+            columns.append(f"{day}_{lab}" if lab else day)
+    table = sheet.iloc[4:].copy()
+    table.columns = columns[: table.shape[1]]
+    return table
+
+
+def process_existing_excel_csv(uploaded_excel_file):
+    """(rows, patient info) from a spreadsheet with one row per test and one column per report.
+
+    Raises ValueError with a message for the user when nothing can be read: returning nothing
+    instead let an upload finish as "done" with the spreadsheet's results missing.
     """
-    FIXED: Handle the exact Excel structure from your screenshot without creating unwanted columns
-    """
+    filename = uploaded_excel_file.name
     try:
-        filename = uploaded_excel_file.name
+        table = pd.read_csv(uploaded_excel_file) if filename.lower().endswith(".csv") else _excel_table(uploaded_excel_file)
+    except ValueError as exc:
+        raise ValueError(SPREADSHEET_HELP) from exc
+    except Exception as exc:
+        logger.warning("Could not open spreadsheet %s: %s", filename, exc)
+        raise ValueError(SPREADSHEET_HELP) from exc
 
-        # Read the file
-        if filename.endswith('.csv'):
-            df = pd.read_csv(uploaded_excel_file)
-            logger.debug("✓ Read CSV: %s", df.shape)
-        else:
-            # For Excel - read the exact structure shown in your image
-            logger.debug("Reading Excel with your specific structure...")
+    if "Test_Name" not in table.columns:
+        raise ValueError(SPREADSHEET_HELP)
 
-            # Read the entire first sheet without skipping rows initially
-            full_df = pd.read_excel(uploaded_excel_file, sheet_name=0, header=None)
-            logger.debug("Full Excel shape: %s", full_df.shape)
+    # Only a column headed by a date holds results; anything else (notes, a flag) is not a reading.
+    reports = []
+    for position, column in enumerate(table.columns):
+        day, _, lab = str(column).partition("_")
+        parsed = parse_date_dd_mm_yyyy(day) if any(ch.isdigit() for ch in day) else None
+        if parsed is not None:
+            reports.append((position, format_date_dd_mm_yyyy(parsed), lab.strip() or "N/A"))
 
-            # Extract the date row (row 2, index 1)
-            date_row = full_df.iloc[1, :].values
+    patient_name = extract_patient_info_from_excel_filename(filename)
 
-            # Extract the lab row (row 3, index 2)
-            lab_row = full_df.iloc[2, :].values
+    def named(row, *names) -> str:
+        return next((text for name in names if name in table.columns and (text := _cell(row[name]))), "")
 
-            # Create column headers by combining date + lab
-            new_columns = []
-            for i, (date_val, lab_val) in enumerate(zip(date_row, lab_row, strict=False)):
-                if i == 0:  # First column is Test_Category
-                    new_columns.append('Test_Category')
-                elif i == 1:  # Second column is Test_Name
-                    new_columns.append('Test_Name')
-                else:  # Data columns - combine date_lab
-                    date_str = str(date_val).strip() if not pd.isna(date_val) else ""
-                    lab_str = str(lab_val).strip() if not pd.isna(lab_val) else ""
-
-                    # FIXED: Skip columns that are not actual data columns
-                    # Skip if both date and lab are empty or contain unwanted values
-                    if (not date_str or date_str.lower() in ['nan', 'col', '', 'reference', 'ranges']) and \
-                       (not lab_str or lab_str.lower() in ['nan', '7', '', 'reference', 'ranges']):
-                        continue
-
-                    # Skip if this looks like a reference range column header
-                    if 'reference' in date_str.lower() or 'reference' in lab_str.lower():
-                        new_columns.append('Reference_Ranges')  # Keep as reference column, don't treat as data
-                        continue
-
-                    # Create column name as date_lab for actual data columns
-                    if date_str and date_str != 'nan' and lab_str and lab_str != 'nan':
-                        col_name = f"{date_str}_{lab_str}"
-                    elif date_str and date_str != 'nan':
-                        col_name = date_str
-                    else:
-                        continue  # Skip this column entirely
-
-                    new_columns.append(col_name)
-
-            logger.debug("Created column names: %s", new_columns)
-
-            # Extract the actual data (starting from row 5, index 4)
-            data_df = full_df.iloc[4:].copy()
-
-            # FIXED: Only keep the columns we actually want
-            data_df = data_df.iloc[:, :len(new_columns)]  # Trim to match our column count
-
-            # Set the new column names
-            data_df.columns = new_columns
-
-            # Remove completely empty rows
-            data_df = data_df.dropna(how='all').reset_index(drop=True)
-
-            df = data_df
-            logger.debug("✓ Processed Excel structure: %s", df.shape)
-            logger.debug("Final columns: %s", list(df.columns))
-
-        if df is None or df.empty:
-            logger.debug("❌ Could not extract any data")
-            return pd.DataFrame(), {}
-
-        # Show what we extracted
-        logger.debug("Final dataframe shape: %s", df.shape)
-
-        # Process as pivoted format (since that's what your Excel structure is)
-        return process_excel_pivoted_format_fixed(df, filename, new_patient_info_list)
-
-    except Exception as e:
-        logger.debug("❌ Error processing file: %s", str(e))
-        import traceback
-        logger.debug(traceback.format_exc())
-        return pd.DataFrame(), {}
-
-
-def process_excel_pivoted_format_fixed(df, filename, new_patient_info_list):
-    """
-    FIXED: Process the pivoted Excel format without including unwanted columns
-    """
-    logger.debug("Processing Excel pivoted format: %s", df.shape)
-
-    # Get data columns - exclude Test_Category, Test_Name, and Reference_Ranges
-    data_cols = []
-    excluded_cols = []
-
-    for col in df.columns:
-        col_str = str(col).lower()
-
-        # Skip the main structural columns
-        if col in ['Test_Category', 'Test_Name']:
+    rows = []
+    for _, row in table.iterrows():
+        test_name = named(row, "Test_Name")
+        if not test_name or test_name.lower() == "test_name":
             continue
-
-        # Skip reference range columns
-        if ('reference' in col_str and 'range' in col_str) or col_str in ['reference_ranges', 'ref_range']:
-            excluded_cols.append(col)
-            continue
-
-        # Skip columns that look like unwanted metadata
-        if col_str in ['col', 'column', 'unnamed'] or col_str.startswith('unnamed'):
-            excluded_cols.append(col)
-            continue
-
-        # This should be a data column
-        data_cols.append(col)
-
-    logger.debug("Data columns to process: %s", data_cols)
-    logger.debug("Excluded columns: %s", excluded_cols)
-
-    normalized_rows = []
-
-    for _idx, row in df.iterrows():
-        test_category = str(row.get('Test_Category', 'General')).strip()
-        test_name = str(row.get('Test_Name', '')).strip()
-
-        # Skip if no valid test name
-        if not test_name or test_name.lower() in ['nan', 'test_name', ''] or pd.isna(test_name):
-            continue
-
-        # Get reference range if available
-        ref_range = 'N/A'
-        if 'Reference_Ranges' in df.columns:
-            ref_range = str(row.get('Reference_Ranges', 'N/A')).strip()
-            if ref_range.lower() in ['nan', ''] or pd.isna(ref_range):
-                ref_range = 'N/A'
-
-        # Process each data column
-        for col in data_cols:
-            value = row[col]
-
-            # Skip empty values
-            if pd.isna(value) or str(value).strip() in ['', 'None', 'nan']:
+        reference_range = named(row, "Reference_Ranges", "Reference_Range") or "N/A"
+        for position, day, lab in reports:
+            result = _cell(row.iloc[position])
+            if not result:
                 continue
-
-            # Parse date and lab from column name
-            col_str = str(col)
-            if '_' in col_str:
-                parts = col_str.split('_', 1)
-                date_part = parts[0]
-                lab_part = parts[1] if len(parts) > 1 else 'Lab'
-            else:
-                date_part = col_str
-                lab_part = 'Lab'
-
-            # Use patient info from PDFs if available
-            if new_patient_info_list:
-                latest_info = new_patient_info_list[-1]
-                patient_name = latest_info.get('name', 'Patient')
-                patient_age = latest_info.get('age', 'N/A')
-                patient_gender = latest_info.get('gender', 'N/A')
-                patient_id = latest_info.get('patient_id', 'N/A')
-            else:
-                patient_name = extract_patient_info_from_excel_filename(filename)
-                patient_age = 'N/A'
-                patient_gender = 'N/A'
-                patient_id = 'N/A'
-
-            # Create normalized row
-            normalized_row = {
-                'Source_Filename': filename,
-                'Patient_ID': patient_id,
-                'Patient_Name': patient_name,
-                'Age': patient_age,
-                'Gender': patient_gender,
-                'Test_Date': date_part,
-                'Lab_Name': lab_part,
-                'Test_Category': test_category,
-                'Original_Test_Name': test_name,
-                'Test_Name': test_name,
-                'Result': str(value),
-                'Unit': 'N/A',
-                'Reference_Range': ref_range,  # Use the reference range from the Excel file
-                'Status': 'N/A',
-                'Processed_Date': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
-                'Result_Numeric': parse_result_numeric(value)[0],
-                'Test_Date_dt': parse_date_dd_mm_yyyy(date_part)
-            }
-
-            normalized_rows.append(normalized_row)
-
-    logger.debug("✅ Created %s normalized rows from Excel", len(normalized_rows))
-
-    if normalized_rows:
-        result_df = pd.DataFrame(normalized_rows)
-
-        # Create patient info
-        if new_patient_info_list:
-            patient_info = new_patient_info_list[-1].copy()
-        else:
-            patient_info = {
-                'name': patient_name if 'patient_name' in locals() else 'Patient',
-                'age': patient_age if 'patient_age' in locals() else 'N/A',
-                'gender': patient_gender if 'patient_gender' in locals() else 'N/A',
-                'patient_id': patient_id if 'patient_id' in locals() else 'N/A',
-                'date': date_part if 'date_part' in locals() else 'N/A',
-                'lab_name': lab_part if 'lab_part' in locals() else 'N/A'
-            }
-
-        logger.debug("✅ Successfully processed Excel data:")
-        logger.debug("   - %s total records", len(result_df))
-        if not result_df.empty:
-            logger.debug("   - Date range: {result_df['Test_Date'].min()} to %s", result_df['Test_Date'].max())
-
-        return result_df, patient_info
-    else:
-        logger.debug("❌ No data rows created from Excel")
-        return pd.DataFrame(), {}
+            rows.append({
+                "Source_Filename": filename,
+                "Patient_ID": "N/A",
+                "Patient_Name": patient_name,
+                "Age": "N/A",
+                "Gender": "N/A",
+                "Test_Date": day,
+                "Lab_Name": lab,
+                "Test_Category": named(row, "Test_Category") or "Other",
+                "Original_Test_Name": test_name,
+                "Test_Name": test_name,
+                "Result": result,
+                "Unit": named(row, "Unit", "Units"),
+                "Reference_Range": reference_range,
+                "Status": derive_status(result, reference_range, "N/A"),
+                "Processed_Date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                "Result_Numeric": parse_result_numeric(result)[0],
+                "Test_Date_dt": parse_date_dd_mm_yyyy(day),
+            })
+    if not rows:
+        raise ValueError(SPREADSHEET_HELP)
+    newest = max(rows, key=lambda r: r["Test_Date_dt"])
+    return pd.DataFrame(rows), {
+        "name": patient_name,
+        "age": "N/A",
+        "gender": "N/A",
+        "patient_id": "N/A",
+        "date": newest["Test_Date"],
+        "lab_name": newest["Lab_Name"],
+    }
