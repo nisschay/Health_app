@@ -23,6 +23,7 @@ from .database import (
     create_study,
     dashboard_alert_counts,
     delete_account,
+    delete_cached_extractions,
     delete_profile,
     delete_study,
     export_account,
@@ -589,6 +590,7 @@ def delete_study_endpoint(study_id: UUID, user: RequestUser = Depends(get_reques
     owner = _current_account_owner(user, db)
     _owned_study(db, owner, study_id)
     delete_study(db, study_id)
+    delete_cached_extractions(db, owner.firebase_uid)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -600,6 +602,7 @@ def delete_profile_endpoint(profile_id: UUID, user: RequestUser = Depends(get_re
     if profile.relationship.lower() == "self":
         raise HTTPException(status_code=409, detail="Your own profile goes only with your account. Delete the account instead.")
     delete_profile(db, profile_id)
+    delete_cached_extractions(db, owner.firebase_uid)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -611,6 +614,7 @@ def delete_history_item(analysis_id: int, user: RequestUser = Depends(get_reques
     if not row:
         raise HTTPException(status_code=404, detail="Analysis not found.")
     db.delete(row)
+    delete_cached_extractions(db, owner.firebase_uid)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
