@@ -23,8 +23,9 @@ from .database import (
     save_analysis,
 )
 from .findings import findings_from_records
-from .normalization import NORMALIZATION_VERSION, normalize_records
+from .normalization import NORMALIZATION_VERSION, STATUS_NORMAL, normalize_records
 from .patients import looks_like_same_person
+from .values import derive_status
 
 logger = logging.getLogger(__name__)
 
@@ -242,6 +243,9 @@ def rebuild_report(db: Session, report: Report, profile_id: uuid.UUID) -> list[R
     """Re-normalise a stored report and rewrite its findings; the caller commits."""
     payload = report.analysis_data if isinstance(report.analysis_data, dict) else {}
     normalized = normalize_records(rows_for_file(payload.get("records") or [], report.file_name, fallback_to_all=True))
+    for row in normalized:
+        if row.get("Status") == STATUS_NORMAL:  # worked out by an older version, which misread some values
+            row["Status"] = derive_status(row.get("Result"), row.get("Reference_Range"), STATUS_NORMAL)
     report.normalized_records = normalized
     report.lab_name = _printed(normalized, "Lab_Name") or report.lab_name  # was the lab of the whole upload
     report.is_normalized = True

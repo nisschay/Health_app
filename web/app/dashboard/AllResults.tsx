@@ -92,7 +92,7 @@ export default function AllResults({ tests, base }: { tests: TestSummary[]; base
                       <span className="text-sm text-muted-foreground">
                         {inRange === g.tests.length
                           ? "All in range"
-                          : `${inRange} in range · ${g.tests.length - inRange} no range to compare`}
+                          : `${inRange} in range · ${g.tests.length - inRange} not compared`}
                       </span>
                     );
                   })()}

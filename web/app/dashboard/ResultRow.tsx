@@ -1,5 +1,5 @@
 import { comparablePrevious, type TestSummary } from "@/lib/results";
-import { displayTestName, formatDate } from "@/lib/format";
+import { NO_RANGE, displayTestName, formatDate } from "@/lib/format";
 import { ChevronRight } from "lucide-react";
 import { cn } from "cn";
 import { StatusChip, tone, toneFill } from "./ui";
@@ -42,7 +42,9 @@ export function RangeViz({ t }: { t: TestSummary }) {
     ? `Lab expects ${r.rangeText}`
     : hasRange
       ? `Lab's range ${r.rangeText}`
-      : "No range on the report";
+      : r.rangeText === NO_RANGE
+        ? "No range on the report"
+        : `Lab's range ${r.rangeText}`;
   if (!numeric || !hasRange)
     return <span className="text-xs text-muted-foreground">{caption}</span>;
   const { bandLeft, bandRight, mark } = rangePosition(t);

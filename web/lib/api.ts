@@ -100,6 +100,9 @@ export type MedicalRecord = {
   Result?: string | number | null;
   Unit?: string | null;
   Reference_Range?: string | null;
+  /** The bounds the server read from Reference_Range; both null when the range cannot be compared with one number. */
+  Ref_Low?: number | null;
+  Ref_High?: number | null;
   Status?: string | null;
   Processed_Date?: string | null;
   Result_Numeric?: number | null;

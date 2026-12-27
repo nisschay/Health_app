@@ -45,7 +45,7 @@ def upload(db, engine, monkeypatch):
             by_text[name] = payload
         monkeypatch.setattr(services, "extract_text_from_pdf", lambda content: content.decode())
         monkeypatch.setattr(services, "analyze_medical_report_with_gemini", lambda text, _key: (by_text[text.split("|")[0]], ""))
-        pdfs = [(name, f"{name}|{p['test_results'][0]['result']}".encode()) for name, p in files.items()]
+        pdfs = [(name, f"{name}|{p['test_results'][0]['result']} 12 - 15".encode()) for name, p in files.items()]
         job = jobs.submit(db, owner, MedicalAnalysisService("k"), pdfs, sheet, False, study.id)
         db.expire_all()
         return job

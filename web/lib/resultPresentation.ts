@@ -8,7 +8,7 @@ export const statusLabels = {
   normal: "In range",
   borderline: "Borderline",
   detected: "Detected",
-  none: "No range",
+  none: "Not compared",
 };
 
 /** A status in words. A text result such as "Present ++" is "Detected", not "Above range". */

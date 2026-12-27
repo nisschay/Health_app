@@ -91,6 +91,8 @@ def record_from_finding(finding: ReportFinding, report: Report | None = None) ->
         "Result": finding.result_text,
         "Unit": finding.unit or "",
         "Reference_Range": finding.reference_range or "",
+        "Ref_Low": finding.ref_low,
+        "Ref_High": finding.ref_high,
         "Status": finding.status,
         "Result_Numeric": finding.value_numeric,
         "Test_Date_dt": finding.test_date.isoformat() if finding.test_date else None,

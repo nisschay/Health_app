@@ -35,6 +35,9 @@ class MedicalRecord(BaseModel):
     Result: Any = None
     Unit: str | None = None
     Reference_Range: str | None = None
+    # The bounds the server read from Reference_Range; both empty when it cannot be compared with one number.
+    Ref_Low: float | None = None
+    Ref_High: float | None = None
     Status: str | None = None
     Processed_Date: str | None = None
     Result_Numeric: float | None = None
